@@ -30,7 +30,6 @@ const PARTES = { 0: "Parte A: frecuencia", 7: "Parte B: calificación del trato"
 const app = document.getElementById("app");
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 let JEFES = [];
-let MIN_REALES = 10;
 
 function leerLS(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch (e) { return d } }
 function guardarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) { } }
@@ -58,7 +57,7 @@ async function arranque() {
     if (j.estado === "completada") { pantalla("Esta encuesta ya fue completada.", "Agradecemos su participación. Si cree que esto es un error, comuníquese con el responsable de la encuesta."); return }
     if (j.estado === "cerrada") { pantalla("La encuesta está cerrada.", "El período de respuestas finalizó. Comuníquese con el responsable de la encuesta si cree que esto es un error."); return }
     if (j.estado !== "ok") { pantalla("Enlace no válido.", "El enlace que abrió no corresponde a ninguna encuesta activa. Verifique que abrió el enlace completo, tal como llegó a su correo, o comuníquese con el responsable de la encuesta."); return }
-    JEFES = j.jefes || []; MIN_REALES = j.min || 10;
+    JEFES = j.jefes || [];
     if (!JEFES.length) { pantalla("Encuesta sin preparar.", "La lista de jefes de área está vacía. Comuníquese con el responsable de la encuesta."); return }
     inicio();
   } catch (e) {
@@ -68,8 +67,8 @@ async function arranque() {
 
 function inicio(msg) {
   const hechos = new Set(leerLS("cm_hechos_" + TOKEN, []));
-  pintar(el("div", { className: "card" }, el("strong", { textContent: "Responda con toda sinceridad. Sus respuestas son anónimas." }),
-    el("p", { textContent: "No se pide su nombre. Califique a cada jefe de área según el trato que usted ha recibido. Si algo no lo ha podido observar, marque «No sé»: no afecta la nota." })),
+  pintar(el("div", { className: "card" }, el("strong", { textContent: "Esta evaluación es completamente anónima." }),
+    el("p", { textContent: "Es solicitada por el Consejo de Administración. No se pide su nombre. Está prohibido divulgar o comentar sus calificaciones. Califique a cada jefe de área con total objetividad y veracidad, según el trato que usted ha recibido." })),
     msg ? el("div", { className: "card mejora", textContent: msg }) : "",
     el("h2", { textContent: `Elija a quién calificar (${hechos.size} de ${JEFES.length} listos)` }),
     ...JEFES.map(j => el("button", { className: "jefe", disabled: hechos.has(j), onclick: () => encuesta(j) }, el("span", { textContent: j }), el("span", { textContent: hechos.has(j) ? "✓ Calificado" : "Calificar" }))),
@@ -102,9 +101,8 @@ function encuesta(jefe) {
     const area = el("textarea", { rows: 3, maxLength: 500, placeholder: "Escriba su sugerencia (opcional)" });
     const caja = el("div", { className: "mejora", hidden: true }, el("label", {}, "¿En qué podría mejorar en este aspecto?", area));
     const min = Math.min(...ops.map(o => o[1]));
-    const todas = [...ops, ["No sé", 0]];
     const card = el("fieldset", {}, el("legend", { textContent: `${i + 1}. ${texto}` }),
-      el("div", { className: "ops" }, ...todas.map(([t, p]) => el("label", {}, el("input", { type: "radio", name: "q" + i, onchange: () => { resp[i] = p; caja.hidden = p !== min; borde.classList.remove("falta") } }), t))), caja);
+      el("div", { className: "ops" }, ...ops.map(([t, p]) => el("label", {}, el("input", { type: "radio", name: "q" + i, onchange: () => { resp[i] = p; caja.hidden = p !== min; borde.classList.remove("falta") } }), t))), caja);
     const borde = el("div", { className: "card" }, card);
     notas[i] = () => caja.hidden ? "" : area.value.trim();
     if (PARTES[i]) bloques.push(el("h2", { textContent: PARTES[i] }));
@@ -121,14 +119,13 @@ function encuesta(jefe) {
       aviso.textContent = `Le faltan ${faltan.length} preguntas por responder.`;
       tarjetas[faltan[0]].scrollIntoView({ block: "center" }); return;
     }
-    if (resp.filter(p => p > 0).length < MIN_REALES) { aviso.textContent = "Respondió «No sé» en demasiadas preguntas. Si casi no ha tratado con este jefe, pulse «Volver sin guardar»."; return }
     btnGuardar.disabled = true; btnGuardar.textContent = "Guardando…";
     try {
       const j = await api({ accion: "guardar", token: TOKEN, jefe, puntos: [...resp], notas: notas.map(f => f()), general: general.value.trim() });
       if (j.ok) {
         const hechos = new Set(leerLS("cm_hechos_" + TOKEN, []));
         hechos.add(jefe); guardarLS("cm_hechos_" + TOKEN, [...hechos]);
-        if (hechos.size >= JEFES.length) { await terminar(hechos) }
+        if (hechos.size >= JEFES.length) { await terminar(hechos, () => inicio()) }
         else { inicio(`Calificación de ${jefe} guardada.`) }
         return;
       }
