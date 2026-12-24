@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel de la encuesta · COAC Credimás</title>
+<style>
+:root{--bg:#eef4f1;--card:#fff;--ink:#14302a;--soft:#587069;--line:#cfded8;--brand:#0b6b52;--on:#fff;--gold:#f2b632;--warn:#fff6df;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1d19;--card:#172a25;--ink:#e8f3ef;--soft:#a3bbb3;--line:#2d463f;--brand:#3fb893;--on:#06231a;--warn:#3a3016;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+header{background:#0b4f3e;color:#fff;border-bottom:6px solid var(--gold);padding:24px 16px}
+header>div,main{max-width:900px;margin:auto}
+h1{margin:0;font-size:1.5rem;line-height:1.2}
+h2{font-size:1.1rem;margin:20px 0 10px}
+main{padding:18px 14px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:10px 16px}
+button.main{background:var(--brand);border-color:var(--brand);color:var(--on);font-weight:600}
+button.peligro{border-color:#c0392b;color:#c0392b;background:transparent;font-weight:600}
+button.mini-btn{padding:5px 10px;font-size:.85rem}
+button:disabled{opacity:.55;cursor:default}
+textarea,input[type=password],input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.fila{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+label{display:block}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+.nav a{text-decoration:none;color:var(--soft);padding:6px 12px;border-radius:8px;font-weight:600;cursor:pointer}
+.nav a.activo{background:var(--brand);color:var(--on)}
+.aviso-ok{background:#e7f5ee;border-left:4px solid var(--brand);border-radius:8px;padding:12px;margin-bottom:14px}
+.aviso-err{background:#fdecea;border-left:4px solid #c0392b;border-radius:8px;padding:12px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center}
+.stats b{display:block;font-size:1.7rem}
+.stats span{color:var(--soft);font-size:.85rem}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:600}
+.chip.pendiente{background:#eceff1;color:#546e7a}
+.chip.abierta{background:var(--warn);color:#8a6d1a}
+.chip.completada{background:#e7f5ee;color:#0b6b52}
+.tabla-scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px}
+.mini{font-size:.85rem;color:var(--soft)}
+.sug{white-space:pre-line;font-size:.85rem;max-width:420px}
+.aceptar{font-size:.85rem;padding:5px 8px;max-width:330px;word-break:break-all}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}
+</style>
+</head>
+<body>
+<header><div><h1>Panel de la encuesta</h1><div>COAC Credimás · Evaluación de jefes de área</div></div></header>
+<div class="nav" id="nav" hidden>
+  <a data-tab="resumen" class="activo">Resumen</a>
+  <a data-tab="invitaciones">Invitaciones</a>
+  <a data-tab="respuestas">Respuestas</a>
+  <a data-tab="ajustes">Ajustes</a>
+  <a id="btnActualizar">Actualizar datos</a>
+</div>
+<main>
+  <div id="login" class="card">
+    <strong>Panel de administración</strong>
+    <p class="mini">Escriba la clave del panel para entrar.</p>
+    <label>Clave <input type="password" id="clave" autocomplete="current-password"></label>
+    <div class="fila"><button class="main" id="btnEntrar">Ingresar</button></div>
+    <p id="loginMsg" class="mini" role="alert"></p>
+  </div>
+  <div id="cuerpo" hidden>
+    <div id="aviso"></div>
+    <div class="stats" id="statsTop"></div>
+
+    <section id="tab-resumen">
+      <h2>Participación</h2>
+      <div class="stats" id="statsResumen"></div>
+      <h2>Promedio por jefe de área</h2>
+      <div class="tabla-scroll"><table id="tbJefes"></table></div>
+      <p class="mini">Nota sobre 100 = promedio de las respuestas válidas (sin «No sé») × 20. Niveles: Excelente ≥ 90 · Bueno ≥ 75 · Regular ≥ 60 · Deficiente &lt; 60.</p>
+      <h2>Enlaces (guárdelos)</h2>
+      <div class="card">
+        <label class="mini">Página donde responden los participantes (los enlaces personales y correos apuntan aquí)</label>
+        <div class="fila" style="margin-top:4px"><input type="text" id="urlSitio" readonly onclick="this.select()"><button class="mini-btn" id="btnCopiarSitio">Copiar</button></div>
+        <label class="mini" style="margin-top:12px">Este panel de administración</label>
+        <div class="fila" style="margin-top:4px"><input type="text" id="urlPanel" readonly onclick="this.select()"><button class="mini-btn" id="btnCopiarUrl">Copiar</button></div>
+        <p class="mini">Los enlaces personales de cada persona se generan y copian en la pestaña Invitaciones.</p>
+      </div>
+    </section>
+
+    <section id="tab-invitaciones" hidden>
+      <h2>1 · Crear enlaces personales</h2>
+      <div class="card">
+        <label>Correos de los participantes (separe con coma, punto y coma o enter)</label>
+        <textarea id="nuevosCorreos" rows="5" placeholder="maria.perez@empresa.com&#10;juan.lopez@empresa.com"></textarea>
+        <div class="fila">
+          <button class="main" id="btnCrear">Crear enlaces (sin enviar)</button>
+          <button id="btnCrearEnviar">Crear y enviar por correo</button>
+        </div>
+        <p class="mini">Cuota de correo disponible hoy: <span id="cuota">…</span>. Con una cuenta gratuita de Gmail son 100 correos al día.</p>
+        <div id="avisoCrear"></div>
+      </div>
+      <h2>2 · Lista de invitaciones</h2>
+      <div class="fila" style="margin-top:0">
+        <button class="mini-btn" id="selPend">Seleccionar pendientes</button>
+        <button class="mini-btn" id="selAbiert">Seleccionar abiertas</button>
+        <button class="mini-btn" id="selTodas">Todas</button>
+        <button class="mini-btn" id="selNing">Ninguna</button>
+      </div>
+      <div class="fila">
+        <button class="main" id="btnInv">Enviar invitación (seleccionadas)</button>
+        <button id="btnRec">Enviar recordatorio (seleccionadas)</button>
+        <button id="btnCopiarEnlaces">Copiar enlaces seleccionados</button>
+        <button class="peligro" id="btnEliminar">Eliminar seleccionadas</button>
+      </div>
+      <p class="mini">La invitación se envía a quien aún no la recibió; el recordatorio, a quien abrió o no ha abierto pero no termina. Se puede reenviar a quien haga falta.</p>
+      <div class="tabla-scroll"><table id="tbInv"></table></div>
+    </section>
+
+    <section id="tab-respuestas" hidden>
+      <h2>Respuestas anónimas registradas</h2>
+      <div class="fila"><button class="main" id="btnCsv">Descargar CSV (abre en Excel)</button></div>
+      <div id="avisoCsv" class="mini"></div>
+      <p class="mini" id="csvAlt" hidden>¿El botón no descarga? <a href="#" id="csvAltLink">Abra el CSV en una pestaña nueva</a>, o copie la pestaña «Respuestas» de la hoja de cálculo.</p>
+      <div class="stats" id="statsResp"></div>
+      <div class="tabla-scroll"><table id="tbResp"></table></div>
+    </section>
+
+    <section id="tab-ajustes" hidden>
+      <h2>Página de los participantes</h2>
+      <div class="card">
+        <label>Dirección donde responden los participantes (los correos y enlaces personales usan esta dirección)</label>
+        <input type="text" id="txtSitio" placeholder="https://su-usuario.github.io/encuesta/">
+        <div class="fila"><button class="main" id="btnSitio">Guardar dirección</button></div>
+        <p class="mini">Ya viene configurada con su página de GitHub; solo cámbiela si publica la página en otro lugar.</p>
+      </div>
+      <h2>Estado de la encuesta</h2>
+      <div class="card">
+        <label><input type="checkbox" id="chkCerrada"> Encuesta cerrada (nadie puede responder ni reabrir su enlace)</label>
+        <div class="fila"><button class="main" id="btnEstado">Guardar estado</button></div>
+      </div>
+      <h2>Jefes de área a calificar</h2>
+      <div class="card">
+        <textarea id="txtJefes" rows="6"></textarea>
+        <div class="fila"><button class="main" id="btnJefes">Guardar lista</button></div>
+        <p class="mini">Uno por línea (o separados por coma). Al cambiar la lista, la encuesta mostrada a los participantes se ajusta de inmediato.</p>
+      </div>
+      <h2>Cambiar la clave del panel</h2>
+      <div class="card">
+        <label>Nueva clave (mínimo 8 caracteres) <input type="password" id="nuevaClave"></label>
+        <label>Repetir la nueva clave <input type="password" id="nuevaClave2"></label>
+        <div class="fila"><button class="main" id="btnClave">Cambiar clave</button></div>
+      </div>
+      <div class="fila"><button class="peligro" id="btnSalir">Salir del panel</button></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let CLAVE = null;
+let D = null;            // últimos datos recibidos del servidor
+let TAB = 'resumen';
+
+/* ── Comunicación con el servidor ── */
+function srv(nombre, ...args) {
+  return new Promise((resolver, rechazar) => {
+    google.script.run.withSuccessHandler(resolver).withFailureHandler(e => rechazar(e))[nombre](...args);
+  });
+}
+
+function aviso(ok, texto) {
+  $("aviso").innerHTML = '';
+  if (!texto) return;
+  const d = document.createElement("div");
+  d.className = ok ? "aviso-ok" : "aviso-err";
+  d.textContent = texto;
+  $("aviso").append(d);
+  scrollTo(0, 0);
+}
+
+function avisoEn(id, ok, texto) {
+  const caja = $(id);
+  caja.innerHTML = '';
+  if (!texto) return;
+  const d = document.createElement("div");
+  d.className = ok ? "aviso-ok" : "aviso-err";
+  d.textContent = texto;
+  caja.append(d);
+}
+
+/* ── Inicio de sesión ── */
+$("btnEntrar").onclick = entrar;
+$("clave").addEventListener("keydown", e => { if (e.key === "Enter") entrar(); });
+function entrar() {
+  const clave = $("clave").value;
+  $("btnEntrar").disabled = true;
+  $("loginMsg").textContent = "Verificando…";
+  srv("adminIniciar", clave).then(j => {
+    $("btnEntrar").disabled = false;
+    if (!j || !j.ok) { $("loginMsg").textContent = (j && j.error) || "No se pudo ingresar."; return; }
+    CLAVE = clave;
+    D = j;
+    $("login").hidden = true;
+    $("nav").hidden = false;
+    $("cuerpo").hidden = false;
+    renderTodo();
+  }).catch(() => {
+    $("btnEntrar").disabled = false;
+    $("loginMsg").textContent = "Error de conexión. Intente de nuevo.";
+  });
+}
+
+function recargar() {
+  return srv("adminDatos", CLAVE).then(j => {
+    if (!j || !j.ok) { aviso(false, (j && j.error) || "Sesión inválida."); salir(); return; }
+    D = j;
+    renderTodo();
+  }).catch(() => aviso(false, "Error de conexión al actualizar los datos."));
+}
+
+/* ── Pestañas ── */
+document.querySelectorAll("#nav a[data-tab]").forEach(a => {
+  a.onclick = () => {
+    TAB = a.dataset.tab;
+    document.querySelectorAll("#nav a").forEach(x => x.classList.toggle("activo", x === a));
+    ["resumen", "invitaciones", "respuestas", "ajustes"].forEach(t => { $("tab-" + t).hidden = t !== TAB; });
+  };
+});
+
+/* ── Utilidades visuales ── */
+$("btnActualizar").onclick = () => { $("btnActualizar").textContent = "Actualizando…"; recargar().then(() => { $("btnActualizar").textContent = "Actualizar datos"; aviso(true, "Datos actualizados."); }).catch(() => { $("btnActualizar").textContent = "Actualizar datos"; }); };
+function chip(estado) {
+  const s = document.createElement("span");
+  s.className = "chip " + estado;
+  s.textContent = estado;
+  return s;
+}
+function celda(contenido) {
+  const td = document.createElement("td");
+  if (contenido instanceof Node) td.append(contenido); else td.textContent = contenido;
+  return td;
+}
+function copiar(texto) {
+  const listo = () => {};
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(listo).catch(() => copiar2(texto));
+    return;
+  }
+  copiar2(texto);
+}
+function copiar2(texto) {
+  const ta = document.createElement("textarea");
+  ta.value = texto;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch (e) { }
+  document.body.removeChild(ta);
+}
+function confirmarEnDosPasos(btn, textoFinal, accion) {
+  if (btn.dataset.conf) { accion(); return; }
+  btn.dataset.conf = "1";
+  const original = btn.textContent;
+  btn.textContent = textoFinal;
+  setTimeout(() => { btn.dataset.conf = ""; btn.textContent = original; }, 6000);
+}
+
+/* ── Render general ── */
+function renderTodo() {
+  renderStatsTop();
+  renderResumen();
+  renderInvitaciones();
+  renderRespuestas();
+  renderAjustes();
+}
+
+function renderStatsTop() {
+  const c = $("statsTop");
+  c.innerHTML = '';
+  const add = (num, txt) => {
+    const d = document.createElement("div");
+    const b = document.createElement("b");
+    b.textContent = num;
+    const s = document.createElement("span");
+    s.textContent = txt;
+    d.append(b, s);
+    c.append(d);
+  };
+  add(D.stats.pendiente, "Pendientes");
+  add(D.stats.abierta, "Abiertas sin terminar");
+  add(D.stats.completada, "Completadas");
+  add(D.resumen.evaluaciones, "Evaluaciones recibidas");
+  add(D.cerrada ? "Cerrada" : "Abierta", "Estado de la encuesta");
+  add(D.cuota >= 0 ? D.cuota : "—", "Correos disponibles hoy");
+}
+
+function renderResumen() {
+  const tb = $("tbJefes");
+  tb.innerHTML = '';
+  const tr = document.createElement("tr");
+  ["Jefe de área", "Evaluaciones", "Promedio", "Nivel"].forEach(t => {
+    const th = document.createElement("th");
+    th.textContent = t;
+    tr.append(th);
+  });
+  tb.append(tr);
+  D.resumen.porJefe.forEach(r => {
+    const row = document.createElement("tr");
+    row.append(
+      celda(r.jefe),
+      celda(r.n),
+      celda(r.prom === null ? "—" : r.prom),
+      celda(r.nivel ? chip2Nivel(r.nivel) : "")
+    );
+    tb.append(row);
+  });
+  const fila = document.createElement("tr");
+  fila.append(celda("Promedio general"), celda(""), celda(D.resumen.promGlobal === null ? "—" : D.resumen.promGlobal), celda(""));
+  tb.append(fila);
+  $("urlSitio").value = (D.urlBase || "") + "/";
+  $("urlPanel").value = (D.urlPanel || "") + "?page=admin";
+}
+
+function chip2Nivel(nivel) {
+  const s = document.createElement("span");
+  s.className = "chip " + (nivel === "Excelente" || nivel === "Bueno" ? "completada" : nivel === "Regular" ? "abierta" : "pendiente");
+  s.textContent = nivel;
+  return s;
+}
+
+function renderInvitaciones() {
+  $("cuota").textContent = D.cuota >= 0 ? D.cuota : "no disponible";
+  const tb = $("tbInv");
+  tb.innerHTML = '';
+  const tr = document.createElement("tr");
+  ["", "Correo", "Estado", "Enlace personal", "Enviado", "Abierto", "Completado"].forEach(t => {
+    const th = document.createElement("th");
+    th.textContent = t;
+    tr.append(th);
+  });
+  tb.append(tr);
+  D.invitaciones.forEach(inv => {
+    const row = document.createElement("tr");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.className = "sel-inv";
+    cb.dataset.correo = inv.correo;
+    row.append(celda(cb), celda(inv.correo), celda(chip(inv.estado)));
+    const linkTd = document.createElement("td");
+    const cont = document.createElement("div");
+    cont.className = "aceptar";
+    cont.textContent = (D.urlBase || "") + "/?t=" + inv.token;
+    const b = document.createElement("button");
+    b.className = "mini-btn";
+    b.textContent = "Copiar";
+    b.onclick = () => copiar((D.urlBase || "") + "/?t=" + inv.token);
+    linkTd.append(cont, b);
+    row.append(linkTd);
+    row.append(celda(inv.enviado || "—"), celda(inv.abierto || "—"), celda(inv.completado || "—"));
+    tb.append(row);
+  });
+  if (!D.invitaciones.length) {
+    const row = document.createElement("tr");
+    const td = celda("Aún no hay invitaciones. Cree la primera con el formulario de arriba.");
+    td.colSpan = 7;
+    row.append(td);
+    tb.append(row);
+  }
+}
+
+function seleccionar(predicado) {
+  document.querySelectorAll(".sel-inv").forEach(cb => {
+    const inv = D.invitaciones.find(x => x.correo === cb.dataset.correo);
+    cb.checked = inv ? !!predicado(inv) : false;
+  });
+}
+$("selPend").onclick = () => seleccionar(i => i.estado === "pendiente");
+$("selAbiert").onclick = () => seleccionar(i => i.estado === "abierta");
+$("selTodas").onclick = () => seleccionar(() => true);
+$("selNing").onclick = () => seleccionar(() => false);
+
+function correosSeleccionados() {
+  return [...document.querySelectorAll(".sel-inv:checked")].map(cb => cb.dataset.correo);
+}
+
+$("btnCrear").onclick = () => crear(false);
+$("btnCrearEnviar").onclick = () => crear(true);
+function crear(yEnviar) {
+  const texto = $("nuevosCorreos").value;
+  if (!texto.trim()) { avisoEn("avisoCrear", false, "Escriba al menos un correo."); return; }
+  $("btnCrear").disabled = true; $("btnCrearEnviar").disabled = true;
+  srv("adminCrear", CLAVE, texto).then(j => {
+    $("btnCrear").disabled = false; $("btnCrearEnviar").disabled = false;
+    if (!j || !j.ok) { avisoEn("avisoCrear", false, (j && j.error) || "No se pudo crear."); return; }
+    let msg = `Se crearon ${j.creadas} enlace(s) nuevo(s)`;
+    if (j.completadas) msg += ` y se completaron ${j.completadas} que estaban escritos sin enlace`;
+    msg += ".";
+    if (j.duplicadas.length) msg += ` Ya existían: ${j.duplicadas.join(", ")}.`;
+    if (j.invalidas.length) msg += ` Correos no válidos: ${j.invalidas.join(", ")}.`;
+    $("nuevosCorreos").value = "";
+    if (yEnviar && j.correos.length > 0) {
+      return srv("adminEnviar", CLAVE, j.correos, "invitacion").then(r => {
+        mostrarEnvio("avisoCrear", r, msg);
+        recargar();
+      });
+    }
+    avisoEn("avisoCrear", true, msg);
+    recargar();
+  }).catch(() => {
+    $("btnCrear").disabled = false; $("btnCrearEnviar").disabled = false;
+    avisoEn("avisoCrear", false, "Error de conexión. Intente de nuevo.");
+  });
+}
+
+$("btnInv").onclick = () => enviarSel("invitacion");
+$("btnRec").onclick = () => enviarSel("recordatorio");
+function enviarSel(tipo) {
+  const correos = correosSeleccionados();
+  if (!correos.length) { aviso(false, "Seleccione primero al menos una invitación."); return; }
+  aviso(true, `Enviando ${correos.length} correo(s)… no cierre esta página.`);
+  srv("adminEnviar", CLAVE, correos, tipo).then(r => {
+    mostrarEnvio("aviso", r, "");
+    recargar();
+  }).catch(() => aviso(false, "Error de conexión durante el envío."));
+}
+
+function mostrarEnvio(idZona, r, msgPrevio) {
+  let msg = (msgPrevio ? msgPrevio + " " : "") + `Se enviaron ${r.enviados} correo(s).`;
+  const fallos = (r.resultados || []).filter(x => x.error);
+  if (fallos.length) msg += " Sin enviar: " + fallos.map(x => `${x.correo} (${x.error})`).join(" · ");
+  if (r.agotado) msg += " Importante: se agotó la cuota diaria de correos; envíe el resto mañana.";
+  avisoEn(idZona, fallos.length === 0, msg);
+}
+
+$("btnCopiarEnlaces").onclick = () => {
+  const invs = correosSeleccionados().map(c => D.invitaciones.find(x => x.correo === c)).filter(Boolean);
+  if (!invs.length) { aviso(false, "Seleccione primero al menos una invitación."); return; }
+  copiar(invs.map(x => `${x.correo} → ${(D.urlBase || "")}/?t=${x.token}`).join("\n"));
+  aviso(true, `Copiados ${invs.length} enlace(s) al portapapeles.`);
+};
+
+$("btnEliminar").onclick = function () {
+  const btn = this;
+  const correos = correosSeleccionados();
+  if (!correos.length) { aviso(false, "Seleccione primero al menos una invitación."); return; }
+  confirmarEnDosPasos(btn, "¿Seguro? Esto borra los enlaces seleccionados. Pulse otra vez", () => {
+    srv("adminEliminar", CLAVE, correos).then(j => {
+      if (j && j.ok) { aviso(true, `Se eliminaron ${j.eliminadas} invitación(es). Las respuestas anónimas ya guardadas no se tocan.`); recargar(); }
+      else aviso(false, (j && j.error) || "No se pudo eliminar.");
+    }).catch(() => aviso(false, "Error de conexión."));
+  });
+};
+
+/* ── Respuestas ── */
+function renderRespuestas() {
+  const tb = $("tbResp");
+  tb.innerHTML = '';
+  const tr = document.createElement("tr");
+  ["Fecha", "Jefe", "Nota", "Nivel", "Comentario general", "Sugerencias por pregunta"].forEach(t => {
+    const th = document.createElement("th");
+    th.textContent = t;
+    tr.append(th);
+  });
+  tb.append(tr);
+  D.respuestas.forEach(r => {
+    const row = document.createElement("tr");
+    row.append(celda(r.fecha), celda(r.jefe), celda(r.nota), celda(chip2Nivel(r.nivel)), celda(r.comentario || "—"), celda2Sug(r.sugerencias));
+    tb.append(row);
+  });
+  if (!D.respuestas.length) {
+    const row = document.createElement("tr");
+    const td = celda("Todavía no hay respuestas. Cuando los participantes guarden calificaciones, aparecerán aquí y en la pestaña «Respuestas» de la hoja de cálculo.");
+    td.colSpan = 6;
+    row.append(td);
+    tb.append(row);
+  }
+  const s = $("statsResp");
+  s.innerHTML = '';
+  const d1 = document.createElement("div");
+  const b1 = document.createElement("b"); b1.textContent = D.resumen.evaluaciones;
+  const t1 = document.createElement("span"); t1.textContent = "Evaluaciones";
+  d1.append(b1, t1);
+  const d2 = document.createElement("div");
+  const b2 = document.createElement("b"); b2.textContent = D.resumen.promGlobal === null ? "—" : D.resumen.promGlobal;
+  const t2 = document.createElement("span"); t2.textContent = "Promedio general (0–100)";
+  d2.append(b2, t2);
+  s.append(d1, d2);
+}
+function celda2Sug(texto) {
+  const td = document.createElement("td");
+  const d = document.createElement("div");
+  d.className = "sug";
+  d.textContent = texto || "—";
+  td.append(d);
+  return td;
+}
+
+$("btnCsv").onclick = () => {
+  $("avisoCsv").textContent = "Preparando el archivo…";
+  srv("adminExportar", CLAVE).then(j => {
+    if (!j || !j.ok) { $("avisoCsv").textContent = (j && j.error) || "No se pudo generar el CSV."; return; }
+    const blob = new Blob([j.csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "respuestas-encuesta-credimas.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    $("avisoCsv").textContent = "Archivo descargado: abra Excel y revise que los acentos se vean bien.";
+  }).catch(() => { $("avisoCsv").textContent = "Error de conexión al generar el CSV."; });
+};
+
+/* Descarga alternativa del CSV por URL. */
+$("csvAlt").hidden = false;
+$("csvAltLink").onclick = (ev) => {
+  ev.preventDefault();
+  window.open((D.urlPanel || "") + "?page=csv&clave=" + encodeURIComponent(CLAVE || ""), "_blank");
+};
+
+/* ── Ajustes ── */
+function renderAjustes() {
+  $("chkCerrada").checked = !!D.cerrada;
+  $("txtJefes").value = D.jefes.join("\n");
+  $("txtSitio").value = D.urlBase || "";
+}
+$("btnEstado").onclick = () => {
+  srv("adminCerrar", CLAVE, $("chkCerrada").checked).then(j => {
+    if (j && j.ok) { aviso(true, "Estado guardado."); recargar(); }
+    else aviso(false, (j && j.error) || "No se pudo guardar el estado.");
+  }).catch(() => aviso(false, "Error de conexión."));
+};
+$("btnJefes").onclick = () => {
+  srv("adminGuardarJefes", CLAVE, $("txtJefes").value).then(j => {
+    if (j && j.ok) { aviso(true, "Lista de jefes actualizada."); recargar(); }
+    else aviso(false, (j && j.error) || "No se pudo guardar la lista.");
+  }).catch(() => aviso(false, "Error de conexión."));
+};
+$("btnSitio").onclick = () => {
+  srv("adminGuardarSitio", CLAVE, $("txtSitio").value).then(j => {
+    if (j && j.ok) { aviso(true, "Dirección guardada. Los correos y enlaces personales apuntarán ahí."); recargar(); }
+    else aviso(false, (j && j.error) || "No se pudo guardar la dirección.");
+  }).catch(() => aviso(false, "Error de conexión."));
+};
+$("btnClave").onclick = () => {
+  const a = $("nuevaClave").value, b = $("nuevaClave2").value;
+  if (a !== b) { aviso(false, "Las dos claves nuevas no coinciden."); return; }
+  srv("adminCambiarClave", CLAVE, a).then(j => {
+    if (j && j.ok) { aviso(true, "Clave cambiada. Use la nueva clave en el próximo ingreso."); $("nuevaClave").value = ""; $("nuevaClave2").value = ""; CLAVE = a; }
+    else aviso(false, (j && j.error) || "No se pudo cambiar la clave.");
+  }).catch(() => aviso(false, "Error de conexión."));
+};
+function salir() {
+  CLAVE = null;
+  $("clave").value = "";
+  $("cuerpo").hidden = true;
+  $("nav").hidden = true;
+  $("login").hidden = false;
+  $("loginMsg").textContent = "";
+}
+$("btnSalir").onclick = salir;
+$("btnCopiarUrl").onclick = () => copiar($("urlPanel").value);
+$("btnCopiarSitio").onclick = () => copiar($("urlSitio").value);
+</script>
+</body>
+</html>

@@ -1,39 +1,39 @@
 /** ═══════════════════════════════════════════════════════════════════════
  *  EVALUACIÓN DE JEFES DE ÁREA · COAC Credimás
  *  ─────────────────────────────────────────────────────────────────────
- *  ESTE CÓDIGO NO SE SUBE A GITHUB.
- *  Se pega DENTRO de su hoja de cálculo: Extensiones → Apps Script.
- *  Así queda conectado automáticamente a ESA hoja, que será la base de
- *  datos. La página web (GitHub) lo llama como servidor.
+ *  ESTE CÓDIGO NO SE SUBE A GITHUB. Se pega en Apps Script DENTRO de su
+ *  hoja de cálculo (Extensiones → Apps Script). Junto con él se crea un
+ *  archivo HTML llamado «Admin» (el panel de administración).
+ *
+ *  · La HOJA DE CÁLCULO es la base de datos (pestañas Invitaciones,
+ *    Respuestas y Config).
+ *  · La página de los participantes está en GitHub Pages.
+ *  · El PANEL DE ADMINISTRACIÓN es web:  SU-URL/exec?page=admin
+ *  · Su Gmail envía las invitaciones (100 correos/día en cuenta gratis).
  *
  *  ANONIMATO (importante):
  *   · Pestaña «Invitaciones»: correo + enlace personal + estado. Sirve
  *     para saber quién participó y a quién recordarle.
- *   · Pestaña «Respuestas»: SOLO respuestas. Sin correo, sin token,
- *     sin fecha de apertura. Nadie puede unir una respuesta con una
- *     persona, ni siquiera quien administre la hoja.
- *
- *  INSTALACIÓN (resumen; detalle en LEEME.md):
- *   1) Pegue este código en Apps Script dentro de su hoja y guarde.
- *   2) Revise el bloque CONFIG de abajo (lista de jefes).
- *   3) Ejecute una vez «configurar» y autorice los permisos.
- *   4) Implementar → Nueva implementación → Aplicación web
- *      (Ejecutar como: Yo · Acceso: Cualquier persona) → copie la URL.
- *   5) Pegue esa URL en el archivo app.js de GitHub.
+ *   · Pestaña «Respuestas»: SOLO las respuestas. Sin correo, sin token.
+ *     Nadie puede unir una respuesta con una persona.
  *  ═══════════════════════════════════════════════════════════════════ */
 
 /* ════════ 1. CONFIGURACIÓN — edite solo este bloque ════════ */
 const CONFIG = {
+  // Página donde responden los participantes (su GitHub Pages).
+  // Puede cambiarla luego desde el panel (Ajustes) sin tocar el código.
+  SITIO_PREDETERMINADO: 'https://credimas-code.github.io/Evaluation/',
+  // Clave inicial del panel. Cámbiela desde el panel (Ajustes) al entrar.
+  CLAVE_INICIAL_ADMIN: 'Credimas2026*',
   // Nombre que aparecerá como remitente de los correos.
   NOMBRE_REMITENTE: 'COAC Credimás',
   // Zona horaria para las fechas registradas.
   ZONA_HORARIA: 'America/Guayaquil',
-  // Número total de preguntas (Parte A 7 + Parte B 7 + Parte C 6) y
-  // mínimo de preguntas sin «No sé» para aceptar una calificación.
+  // Preguntas: Parte A 7 + Parte B 7 + Parte C 6 = 20.
+  // Mínimo de preguntas sin «No sé» para aceptar una calificación.
   NUM_PREGUNTAS: 20,
   MIN_REALES: 10,
-  // Lista de jefes de área a calificar. Después puede cambiarla desde
-  // el menú «Encuesta Credimás» en la hoja, sin tocar este código.
+  // Lista inicial de jefes de área (luego se edita desde el panel).
   JEFES_INICIALES: [
     'Ruth Snchez',
     'Alexandra Barrionuevo',
@@ -94,7 +94,7 @@ function comoTexto_(v) {
   return String(v === null || v === undefined ? '' : v);
 }
 
-/* Crea (una sola vez) las tres pestañas con sus cabeceras. */
+/* Crea (una sola vez) las pestañas y los valores iniciales. */
 function configurar() {
   try { ss_().setSpreadsheetTimeZone(CONFIG.ZONA_HORARIA); } catch (e) { }
   hoja_(H_CFG, ['Clave', 'Valor']);
@@ -103,21 +103,18 @@ function configurar() {
   const c = leerConfig_();
   if (!c.jefes) escribirConfig_('jefes', JSON.stringify(CONFIG.JEFES_INICIALES));
   if (!c.cerrada) escribirConfig_('cerrada', 'no');
-  return 'Listo: las pestañas «Invitaciones», «Respuestas» y «Config» están creadas.';
+  if (!c.url_sitio) escribirConfig_('url_sitio', CONFIG.SITIO_PREDETERMINADO);
+  if (!c.admin_hash) escribirConfig_('admin_hash', hashClave_(CONFIG.CLAVE_INICIAL_ADMIN));
+  return 'Listo: pestañas «Invitaciones», «Respuestas» y «Config» creadas.';
 }
 
-/* Menú dentro de la hoja de cálculo. */
+/* Menú de respaldo dentro de la hoja (lo normal es usar el panel web). */
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Encuesta Credimás')
     .addItem('① Preparar la hoja', 'configurar')
-    .addItem('② Poner URL de la página (GitHub)', 'definirUrlSitio')
-    .addItem('③ Crear invitaciones (pegar correos)', 'crearInvitaciones')
-    .addItem('④ Completar tokens faltantes', 'completarTokens')
-    .addItem('⑤ Enviar invitaciones', 'enviarInvitaciones')
-    .addItem('⑥ Recordatorio a pendientes', 'enviarRecordatorio')
-    .addItem('⑦ Abrir / Cerrar la encuesta', 'alternarCerrada')
-    .addItem('⑧ Resumen de avance', 'mostrarResumen')
+    .addItem('② Completar tokens faltantes', 'completarTokens')
+    .addItem('③ Resumen de avance', 'mostrarResumen')
     .addSeparator()
     .addItem('Instrucciones', 'mostrarInstrucciones')
     .addToUi();
@@ -126,29 +123,28 @@ function onOpen() {
 function mostrarInstrucciones() {
   SpreadsheetApp.getUi().alert(
     'Encuesta Credimás — pasos rápidos\n\n' +
-    '1) Revise la lista de jefes en el bloque CONFIG del código.\n' +
-    '2) Ejecute «① Preparar la hoja» (crea las pestañas).\n' +
+    '1) En Apps Script deben estar 2 archivos: Código.gs y Admin.html.\n' +
+    '2) Ejecute «① Preparar la hoja» y autorice los permisos.\n' +
     '3) Implementar → Nueva implementación → Aplicación web\n' +
     '   (Ejecutar como: Yo · Acceso: Cualquier persona) → copie la URL.\n' +
     '4) Pegue esa URL en el archivo app.js de GitHub (paso 3 del LEEME).\n' +
-    '5) Publique su página en GitHub y pegue aquí su dirección con\n' +
-    '   «② Poner URL de la página».\n' +
-    '6) Cree las invitaciones: escriba los correos en la pestaña\n' +
-    '   «Invitaciones» (el token sale solo) o use «③ Crear\n' +
-    '   invitaciones». Luego «⑤ Enviar invitaciones».\n\n' +
+    '5) Panel de administración: esa URL + ?page=admin\n' +
+    '   Clave inicial: ' + CONFIG.CLAVE_INICIAL_ADMIN + ' (cámbiela en Ajustes).\n' +
+    '6) En el panel cree las invitaciones y envíelas por correo.\n\n' +
     'Las respuestas anónimas quedan en la pestaña «Respuestas».');
 }
 
 function leerConfig_() {
   const h = hoja_(H_CFG, ['Clave', 'Valor']);
   const vals = h.getDataRange().getValues();
-  const c = { url_sitio: '', cerrada: '', jefes: '' };
+  const c = { url_sitio: '', cerrada: '', jefes: '', admin_hash: '' };
   for (let i = 1; i < vals.length; i++) {
     const k = String(vals[i][0]);
     const v = comoTexto_(vals[i][1]);
     if (k === 'url_sitio') c.url_sitio = v;
     if (k === 'cerrada') c.cerrada = v;
     if (k === 'jefes') c.jefes = v;
+    if (k === 'admin_hash') c.admin_hash = v;
   }
   return c;
 }
@@ -202,6 +198,37 @@ function escapeHtml_(t) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/* Hash SHA-256 con prefijo fijo para la clave del panel. */
+function hashClave_(clave) {
+  const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'cm::' + clave);
+  return d.map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('');
+}
+
+function conAdmin_(clave, fn) {
+  let c = leerConfig_();
+  if (!c.admin_hash) {
+    /* Autoayuda: si alguien no ejecutó «configurar», la clave inicial funciona igual. */
+    escribirConfig_('admin_hash', hashClave_(CONFIG.CLAVE_INICIAL_ADMIN));
+    c = leerConfig_();
+  }
+  if (!c.admin_hash || hashClave_(String(clave)) !== c.admin_hash) {
+    return { ok: false, error: 'Clave incorrecta.' };
+  }
+  return fn();
+}
+
+/* Dirección de la página de los participantes (GitHub). */
+function urlSitio_() {
+  let u = String(leerConfig_().url_sitio || '').replace(/\/+$/, '');
+  if (!u) u = String(CONFIG.SITIO_PREDETERMINADO || '').replace(/\/+$/, '');
+  return u;
+}
+
+/* Enlace personal de un participante. */
+function enlace_(token) {
+  return urlSitio_() + '/?t=' + token;
+}
+
 /* Nota sobre 100: promedio de respuestas válidas (sin «No sé») × 20. */
 function notaSobre100_(puntos) {
   let suma = 0, n = 0;
@@ -218,10 +245,6 @@ function nivel_(nota) {
   if (nota >= 75) return 'Bueno';
   if (nota >= 60) return 'Regular';
   return 'Deficiente';
-}
-
-function urlSitio_() {
-  return String(leerConfig_().url_sitio || '').replace(/\/+$/, '');
 }
 
 /* ════════ 5. Lectura de datos ════════ */
@@ -269,11 +292,36 @@ function leerRespuestas_() {
   return out;
 }
 
-/* ════════ 6. Servidor para la página web (GitHub) ════════ */
+function resumenPorJefe_(respuestas, listaJefes) {
+  const res = [];
+  let sumaGlobal = 0, nGlobal = 0;
+  listaJefes.forEach(function (jefe) {
+    const notas = respuestas.filter(function (r) { return r.jefe === jefe; })
+      .map(function (r) { return r.nota; });
+    const prom = notas.length
+      ? Math.round(notas.reduce(function (a, b) { return a + b; }, 0) / notas.length * 10) / 10
+      : null;
+    res.push({ jefe: jefe, n: notas.length, prom: prom, nivel: prom === null ? '' : nivel_(prom) });
+    sumaGlobal += notas.reduce(function (a, b) { return a + b; }, 0);
+    nGlobal += notas.length;
+  });
+  const fuera = respuestas.filter(function (r) { return listaJefes.indexOf(r.jefe) < 0; }).length;
+  const promGlobal = nGlobal ? Math.round(sumaGlobal / nGlobal * 10) / 10 : null;
+  return { porJefe: res, evaluaciones: respuestas.length, promGlobal: promGlobal, fueraDeLista: fuera };
+}
 
-/* GET: comprobar el enlace personal. Devuelve estado + lista de jefes. */
+/* ════════ 6. Servidor web (página de participantes + panel + CSV) ════════ */
+
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.page === 'admin') {
+    return HtmlService.createHtmlFromFile('Admin')
+      .setTitle('Panel de la encuesta · COAC Credimás')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
+  if (p.page === 'csv') {
+    return enviarCsv_(String(p.clave || ''));
+  }
   const token = String(p.t || '').trim().toLowerCase();
   const estado = (p.accion === 'verificar') ? procesarToken_(token) : 'invalido';
   return json_({ ok: true, estado: estado, jefes: jefes_(), min: CONFIG.MIN_REALES });
@@ -284,7 +332,18 @@ function json_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/* Valida el enlace y marca «abierta» en el primer ingreso.
+/* POST: acciones de los participantes (guardar / terminar). */
+function doPost(e) {
+  let d = {};
+  try { d = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
+  catch (err) { d = {}; }
+  const accion = String(d.accion || '');
+  if (accion === 'guardar') return json_(apiGuardar_(d));
+  if (accion === 'terminar') return json_(apiTerminar_(d));
+  return json_({ ok: false, error: 'Acción no reconocida.' });
+}
+
+/* Valida el enlace personal y marca «abierta» en el primer ingreso.
    Devuelve: ok | invalido | completada | cerrada. */
 function procesarToken_(token) {
   if (!/^[a-f0-9]{32}$/.test(token)) return 'invalido';
@@ -300,17 +359,6 @@ function procesarToken_(token) {
     }
     return 'ok';
   });
-}
-
-/* POST: guardar o terminar. El cuerpo llega como texto JSON. */
-function doPost(e) {
-  let d = {};
-  try { d = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
-  catch (err) { d = {}; }
-  const accion = String(d.accion || '');
-  if (accion === 'guardar') return json_(apiGuardar_(d));
-  if (accion === 'terminar') return json_(apiTerminar_(d));
-  return json_({ ok: false, error: 'Acción no reconocida.' });
 }
 
 /* Guarda UNA calificación (de un jefe) de forma ANÓNIMA. El token solo
@@ -369,57 +417,245 @@ function apiTerminar_(d) {
   });
 }
 
-/* ════════ 7. Funciones del menú de la hoja ════════ */
+/* ════════ 7. Funciones del panel de administración ════════ */
 
-function definirUrlSitio() {
-  const ui = SpreadsheetApp.getUi();
-  const r = ui.prompt('Pegue la dirección de su página publicada en GitHub\n(por ejemplo: https://su-usuario.github.io/encuesta-credimas/)');
-  if (r.getSelectedButton() !== ui.Button.OK) return;
-  const url = recortar_(r.getText(), 300);
-  if (!/^https:\/\/.+/.test(url)) { ui.alert('La dirección debe empezar por https://'); return }
-  escribirConfig_('url_sitio', url.replace(/\/+$/, ''));
-  ui.alert('Guardado. Los correos de invitación usarán esa dirección.');
+function adminIniciar(clave) { return adminDatos_(clave); }
+
+function adminDatos(clave) { return adminDatos_(clave); }
+
+function adminDatos_(clave) {
+  return conAdmin_(clave, function () {
+    const inv = leerInvitaciones_();
+    const resp = leerRespuestas_();
+    const cfg = leerConfig_();
+    const stats = { pendiente: 0, abierta: 0, completada: 0, total: inv.length };
+    inv.forEach(function (x) {
+      if (x.estado === 'pendiente') stats.pendiente++;
+      if (x.estado === 'abierta') stats.abierta++;
+      if (x.estado === 'completada') stats.completada++;
+    });
+    let cuota = -1;
+    try { cuota = MailApp.getRemainingDailyQuota(); } catch (e) { cuota = -1; }
+    let urlPanel = '';
+    try { urlPanel = String(ScriptApp.getService().getUrl() || ''); } catch (e) { urlPanel = ''; }
+    return {
+      ok: true,
+      urlBase: urlSitio_(),
+      urlPanel: urlPanel,
+      cerrada: cfg.cerrada === 'si',
+      jefes: jefes_(),
+      cuota: cuota,
+      invitaciones: inv.map(function (x) {
+        return { correo: x.correo, token: x.token, estado: x.estado, enviado: x.enviado, abierto: x.abierto, completado: x.completado };
+      }),
+      stats: stats,
+      resumen: resumenPorJefe_(resp, jefes_()),
+      respuestas: resp
+    };
+  });
 }
 
-function crearInvitaciones() {
-  const ui = SpreadsheetApp.getUi();
-  const r = ui.prompt('Pegue los correos de las personas invitadas,\nseparados por coma, espacio o línea nueva:');
-  if (r.getSelectedButton() !== ui.Button.OK) return;
-  const res = conLock_(function () {
-    const partes = String(r.getText() || '').split(/[\s,;]+/)
-      .map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
-    const invalidas = [], duplicadas = [];
-    let creadas = 0, completadas = 0;
-    const existentes = {};
-    leerInvitaciones_().forEach(function (x) { existentes[x.correo] = x; });
+/* Crea enlaces personales a partir de una lista de correos pegada.
+   Si un correo ya estaba escrito en la hoja sin token, lo completa. */
+function adminCrear(clave, texto) {
+  return conAdmin_(clave, function () {
+    return conLock_(function () {
+      const partes = String(texto || '').split(/[\s,;]+/)
+        .map(function (s) { return s.trim().toLowerCase(); })
+        .filter(Boolean);
+      const invalidas = [], duplicadas = [];
+      let creadas = 0, completadas = 0;
+      const existentes = {};
+      leerInvitaciones_().forEach(function (x) { existentes[x.correo] = x; });
+      const h = hoja_(H_INV, COLS_INV);
+      const enviables = [];
+      partes.forEach(function (c) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c)) { invalidas.push(c); return }
+        const ex = existentes[c];
+        if (ex) {
+          if (ex.token) { duplicadas.push(c); return }
+          h.getRange(ex.fila, 2).setValue(nuevoToken_());
+          h.getRange(ex.fila, 3).setValue('pendiente');
+          existentes[c] = { correo: c, token: 'nuevo', fila: ex.fila };
+          completadas++;
+          enviables.push(c);
+          return;
+        }
+        existentes[c] = { correo: c, token: 'nuevo' };
+        h.appendRow([c, nuevoToken_(), 'pendiente', '', '', '']);
+        creadas++;
+        enviables.push(c);
+      });
+      return {
+        ok: true,
+        creadas: creadas,
+        completadas: completadas,
+        duplicadas: duplicadas,
+        invalidas: invalidas,
+        correos: enviables
+      };
+    });
+  });
+}
+
+/* Envía invitación o recordatorio a los correos indicados. */
+function adminEnviar(clave, correos, tipo) {
+  return conAdmin_(clave, function () {
+    const rec = tipo === 'recordatorio';
+    const inv = leerInvitaciones_();
+    const resultados = [];
+    let enviados = 0, agotado = false;
     const h = hoja_(H_INV, COLS_INV);
-    partes.forEach(function (c) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c)) { invalidas.push(c); return }
-      const ex = existentes[c];
-      if (ex) {
-        if (ex.token) { duplicadas.push(c); return }
-        /* El correo estaba escrito a mano y le falta el token: completarlo. */
-        h.getRange(ex.fila, 2).setValue(nuevoToken_());
-        h.getRange(ex.fila, 3).setValue('pendiente');
-        existentes[c] = { correo: c, token: 'nuevo', fila: ex.fila };
-        completadas++;
+    (correos || []).forEach(function (c) {
+      const correo = String(c).trim().toLowerCase();
+      const f = inv.find(function (x) { return x.correo === correo; });
+      if (!f) { resultados.push({ correo: correo, error: 'No está en la lista.' }); return; }
+      if (f.estado === 'completada') { resultados.push({ correo: correo, error: 'Ya completó la encuesta.' }); return; }
+      if (!f.token) { resultados.push({ correo: correo, error: 'No tiene token; créelo de nuevo.' }); return; }
+      if (MailApp.getRemainingDailyQuota() < 1) {
+        agotado = true;
+        resultados.push({ correo: correo, error: 'Cuota diaria de correos agotada; envíele mañana.' });
         return;
       }
-      existentes[c] = { correo: c, token: 'nuevo' };
-      h.appendRow([c, nuevoToken_(), 'pendiente', '', '', '']);
-      creadas++;
+      try {
+        MailApp.sendEmail({
+          to: f.correo,
+          subject: rec ? CONFIG.ASUNTO_RECORDATORIO : CONFIG.ASUNTO_INVITACION,
+          htmlBody: plantillaCorreo_(enlace_(f.token), rec),
+          name: CONFIG.NOMBRE_REMITENTE
+        });
+        h.getRange(f.fila, 4).setValue(ahora_());
+        enviados++;
+      } catch (err) {
+        resultados.push({ correo: correo, error: String((err && err.message) || err) });
+      }
     });
-    return { creadas: creadas, completadas: completadas, invalidas: invalidas, duplicadas: duplicadas };
+    return { ok: true, enviados: enviados, resultados: resultados, agotado: agotado };
   });
-  ui.alert('Nuevas invitaciones: ' + res.creadas +
-    (res.completadas ? '\nCorreos ya escritos que recibieron su token: ' + res.completadas : '') +
-    (res.duplicadas.length ? '\nYa tenían token: ' + res.duplicadas.join(', ') : '') +
-    (res.invalidas.length ? '\nCorreos no válidos: ' + res.invalidas.join(', ') : ''));
 }
 
-/* Genera el token a los correos que se escribieron a mano en la pestaña
-   «Invitaciones» y aún no lo tienen. Útil si usted pega correos directo
-   en la hoja. */
+/* Elimina invitaciones (las respuestas ya guardadas permanecen anónimas). */
+function adminEliminar(clave, correos) {
+  return conAdmin_(clave, function () {
+    return conLock_(function () {
+      const objetivo = {};
+      (correos || []).forEach(function (c) { objetivo[String(c).trim().toLowerCase()] = true; });
+      const h = hoja_(H_INV, COLS_INV);
+      const filas = leerInvitaciones_()
+        .filter(function (x) { return objetivo[x.correo]; })
+        .map(function (x) { return x.fila; })
+        .sort(function (a, b) { return b - a; });
+      filas.forEach(function (fila) { h.deleteRow(fila); });
+      return { ok: true, eliminadas: filas.length };
+    });
+  });
+}
+
+function adminCerrar(clave, cerrada) {
+  return conAdmin_(clave, function () {
+    escribirConfig_('cerrada', cerrada ? 'si' : 'no');
+    return { ok: true, cerrada: !!cerrada };
+  });
+}
+
+function adminGuardarJefes(clave, texto) {
+  return conAdmin_(clave, function () {
+    return conLock_(function () {
+      const lista = [];
+      String(texto || '').split(/[\n,;]+/).forEach(function (s) {
+        const v = recortar_(s, 120);
+        if (v && lista.indexOf(v) < 0) lista.push(v);
+      });
+      if (!lista.length) return { ok: false, error: 'La lista quedó vacía; no se guardó nada.' };
+      escribirConfig_('jefes', JSON.stringify(lista));
+      return { ok: true, jefes: lista };
+    });
+  });
+}
+
+function adminGuardarSitio(clave, url) {
+  return conAdmin_(clave, function () {
+    url = recortar_(url, 300).replace(/\/+$/, '');
+    if (!/^https:\/\/.+/.test(url)) return { ok: false, error: 'La dirección debe empezar por https:// y ser completa.' };
+    escribirConfig_('url_sitio', url);
+    return { ok: true, urlBase: url };
+  });
+}
+
+function adminCambiarClave(clave, nueva) {
+  return conAdmin_(clave, function () {
+    nueva = String(nueva || '');
+    if (nueva.length < 8) return { ok: false, error: 'La nueva clave debe tener al menos 8 caracteres.' };
+    escribirConfig_('admin_hash', hashClave_(nueva));
+    return { ok: true };
+  });
+}
+
+/* CSV listo para Excel en español (UTF-8 con BOM, separado por «;»). */
+function csvDeRespuestas_() {
+  const resp = leerRespuestas_();
+  const lineas = [filaCsv_(COLS_RESP)];
+  resp.forEach(function (r) {
+    const notaCsv = String(r.nota).replace('.', ',');
+    lineas.push(filaCsv_([r.fecha, r.jefe].concat(r.puntos, [notaCsv, r.nivel, r.comentario, r.sugerencias])));
+  });
+  return '\uFEFF' + lineas.join('\r\n');
+}
+
+function adminExportar(clave) {
+  return conAdmin_(clave, function () {
+    return { ok: true, csv: csvDeRespuestas_() };
+  });
+}
+
+/* Descarga alternativa del CSV por URL: SU-URL?page=csv&clave=SUCLAVE */
+function enviarCsv_(clave) {
+  const c = leerConfig_();
+  if (!c.admin_hash || hashClave_(String(clave)) !== c.admin_hash) {
+    return ContentService.createTextOutput('Clave incorrecta. Abra este enlace desde el panel.');
+  }
+  return ContentService.createTextOutput(csvDeRespuestas_())
+    .setMimeType(ContentService.MimeType.CSV);
+}
+
+function filaCsv_(celdas) {
+  return celdas.map(function (c) {
+    let s = String(c === null || c === undefined ? '' : c);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // evita que Excel ejecute fórmulas
+    if (/[",;\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }).join(';');
+}
+
+/* ════════ 8. Correos ════════ */
+
+function plantillaCorreo_(enlace, recordatorio) {
+  const titulo = recordatorio ? 'Recordatorio: evaluación de jefes de área'
+    : 'Evaluación de atención de los jefes de área';
+  const saludo = recordatorio
+    ? 'Le escribimos para recordarle amablemente que la encuesta sigue abierta y aún no tenemos registro de su participación.'
+    : 'Lo invitamos a participar en la evaluación de atención de los jefes de área de COAC Credimás.';
+  const e = escapeHtml_;
+  return '<!doctype html><html lang="es"><body style="margin:0;padding:0;background:#eef4f1;font-family:Segoe UI,Arial,sans-serif;">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef4f1;padding:24px 0;"><tr><td align="center">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #cfded8;">'
+    + '<tr><td style="background:#0b4f3e;color:#ffffff;padding:26px 28px;border-bottom:6px solid #f2b632;">'
+    + '<div style="font-size:20px;font-weight:700;line-height:1.25;">' + e(titulo) + '</div>'
+    + '<div style="font-size:14px;color:#bfe3d6;padding-top:4px;">COAC Credimás</div></td></tr>'
+    + '<tr><td style="padding:28px;color:#14302a;font-size:15px;line-height:1.6;">'
+    + '<p style="margin:0 0 14px;">Estimado(a) compañero(a):</p>'
+    + '<p style="margin:0 0 14px;">' + saludo + '</p>'
+    + '<p style="margin:0 0 18px;">La encuesta toma <strong>unos 10 minutos</strong> y puede responderla desde el celular o la computadora. Sus respuestas son <strong>anónimas</strong>: el enlace solo sirve para registrar que usted ya participó, pero las respuestas se guardan por separado, sin ningún dato que las vincule con usted.</p>'
+    + '<p style="margin:0 0 26px;text-align:center;"><a href="' + e(enlace) + '" style="display:inline-block;background:#0b6b52;color:#ffffff;text-decoration:none;font-weight:600;padding:13px 30px;border-radius:8px;font-size:16px;">Abrir mi encuesta</a></p>'
+    + '<p style="margin:0 0 6px;font-size:13px;color:#587069;">Si el botón no funciona, copie y pegue este enlace en su navegador:</p>'
+    + '<p style="margin:0 0 14px;font-size:13px;"><a href="' + e(enlace) + '" style="color:#0b6b52;word-break:break-all;">' + e(enlace) + '</a></p>'
+    + '<p style="margin:0;font-size:13px;color:#587069;">Este enlace es personal e intransferible y puede usarse una sola vez.</p>'
+    + '</td></tr></table></td></tr></table></body></html>';
+}
+
+/* ════════ 9. Respaldo desde la hoja ════════ */
+
+/* Genera el token a los correos escritos a mano en «Invitaciones». */
 function completarTokens() {
   const ui = SpreadsheetApp.getUi();
   const res = conLock_(function () {
@@ -445,8 +681,7 @@ function completarTokens() {
       (res.invalidos.length ? '\nCon formato no válido: ' + res.invalidos.join(', ') : ''));
 }
 
-/* Al escribir o pegar correos directamente en la columna «Correo» de la
-   pestaña «Invitaciones», el token y el estado se generan solos. */
+/* Al escribir correos directo en «Invitaciones», el token sale solo. */
 function onEdit(e) {
   try {
     if (!e || !e.range) return;
@@ -461,62 +696,6 @@ function onEdit(e) {
       if (!String(h.getRange(f, 3).getValue()).trim()) h.getRange(f, 3).setValue('pendiente');
     }
   } catch (err) { /* nunca interrumpe la edición */ }
-}
-
-function enviarInvitaciones() { enviarCorreos_(false); }
-
-function enviarRecordatorio() { enviarCorreos_(true); }
-
-function enviarCorreos_(esRecordatorio) {
-  const ui = SpreadsheetApp.getUi();
-  if (!urlSitio_()) { ui.alert('Ponga primero la dirección de su página (menú ②).'); return }
-  const inv = leerInvitaciones_();
-  const destino = inv.filter(function (x) {
-    if (x.estado === 'completada') return false;
-    if (esRecordatorio) return !!x.enviado;      // ya invitados, aún no terminan
-    return !x.enviado;                            // nunca invitados
-  });
-  if (!destino.length) {
-    ui.alert(esRecordatorio ? 'No hay pendientes a quienes recordar.'
-      : 'No hay invitaciones nuevas por enviar (use el menú ③).');
-    return;
-  }
-  if (MailApp.getRemainingDailyQuota() < destino.length) {
-    ui.alert('Su cuota de Gmail hoy es menor que la cantidad de correos (' +
-      MailApp.getRemainingDailyQuota() + ' disponibles). Envíe en partes.');
-    return;
-  }
-  let enviados = 0;
-  const errores = [];
-  const h = hoja_(H_INV, COLS_INV);
-  destino.forEach(function (f) {
-    try {
-      MailApp.sendEmail({
-        to: f.correo,
-        subject: esRecordatorio ? CONFIG.ASUNTO_RECORDATORIO : CONFIG.ASUNTO_INVITACION,
-        htmlBody: plantillaCorreo_(urlSitio_() + '?t=' + f.token, esRecordatorio),
-        name: CONFIG.NOMBRE_REMITENTE
-      });
-      h.getRange(f.fila, 4).setValue(ahora_());
-      enviados++;
-    } catch (err) { errores.push(f.correo + ': ' + err); }
-  });
-  ui.alert('Correos enviados: ' + enviados + (errores.length ? '\nErrores:\n' + errores.join('\n') : ''));
-}
-
-function alternarCerrada() {
-  const ui = SpreadsheetApp.getUi();
-  const c = leerConfig_();
-  const cerrada = c.cerrada === 'si';
-  if (cerrada) {
-    escribirConfig_('cerrada', 'no');
-    ui.alert('La encuesta está ABIERTA. Los enlaces personales vuelven a funcionar.');
-  } else {
-    const r = ui.alert('Cerrar la encuesta ahora?', ui.ButtonSet.YES_NO);
-    if (r !== ui.Button.YES) return;
-    escribirConfig_('cerrada', 'si');
-    ui.alert('La encuesta está CERRADA. Ningún enlace aceptará respuestas hasta que la abra con este mismo menú.');
-  }
 }
 
 function mostrarResumen() {
@@ -539,30 +718,4 @@ function mostrarResumen() {
     }
   });
   SpreadsheetApp.getUi().alert(lineas);
-}
-
-/* ════════ 8. Plantilla de correo ════════ */
-
-function plantillaCorreo_(enlace, recordatorio) {
-  const titulo = recordatorio ? 'Recordatorio: evaluación de jefes de área'
-    : 'Evaluación de atención de los jefes de área';
-  const saludo = recordatorio
-    ? 'Le escribimos para recordarle amablemente que la encuesta sigue abierta y aún no tenemos registro de su participación.'
-    : 'Lo invitamos a participar en la evaluación de atención de los jefes de área de COAC Credimás.';
-  const e = escapeHtml_;
-  return '<!doctype html><html lang="es"><body style="margin:0;padding:0;background:#eef4f1;font-family:Segoe UI,Arial,sans-serif;">'
-    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef4f1;padding:24px 0;"><tr><td align="center">'
-    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #cfded8;">'
-    + '<tr><td style="background:#0b4f3e;color:#ffffff;padding:26px 28px;border-bottom:6px solid #f2b632;">'
-    + '<div style="font-size:20px;font-weight:700;line-height:1.25;">' + e(titulo) + '</div>'
-    + '<div style="font-size:14px;color:#bfe3d6;padding-top:4px;">COAC Credimás</div></td></tr>'
-    + '<tr><td style="padding:28px;color:#14302a;font-size:15px;line-height:1.6;">'
-    + '<p style="margin:0 0 14px;">Estimado(a) compañero(a):</p>'
-    + '<p style="margin:0 0 14px;">' + saludo + '</p>'
-    + '<p style="margin:0 0 18px;">La encuesta toma <strong>unos 10 minutos</strong> y puede responderla desde el celular o la computadora. Sus respuestas son <strong>anónimas</strong>: el enlace solo sirve para registrar que usted ya participó, pero las respuestas se guardan por separado, sin ningún dato que las vincule con usted.</p>'
-    + '<p style="margin:0 0 26px;text-align:center;"><a href="' + e(enlace) + '" style="display:inline-block;background:#0b6b52;color:#ffffff;text-decoration:none;font-weight:600;padding:13px 30px;border-radius:8px;font-size:16px;">Abrir mi encuesta</a></p>'
-    + '<p style="margin:0 0 6px;font-size:13px;color:#587069;">Si el botón no funciona, copie y pegue este enlace en su navegador:</p>'
-    + '<p style="margin:0 0 14px;font-size:13px;"><a href="' + e(enlace) + '" style="color:#0b6b52;word-break:break-all;">' + e(enlace) + '</a></p>'
-    + '<p style="margin:0;font-size:13px;color:#587069;">Este enlace es personal e intransferible y puede usarse una sola vez.</p>'
-    + '</td></tr></table></td></tr></table></body></html>';
 }
