@@ -7,8 +7,10 @@
  *
  *  · La HOJA DE CÁLCULO es la base de datos (pestañas Invitaciones,
  *    Respuestas y Config).
- *  · La página de los participantes está en GitHub Pages.
- *  · El PANEL DE ADMINISTRACIÓN es web:  SU-URL/exec?page=admin
+ *  · La página de los participantes está en GitHub Pages (index.html).
+ *  · El PANEL DE ADMINISTRACIÓN es la página Admin.html de su GitHub:
+ *    SU-SITIO/Admin.html  (la primera vez pide la URL de Google y la
+ *    clave). También funciona SU-URL/exec?page=admin como copia.
  *  · Su Gmail envía las invitaciones (100 correos/día en cuenta gratis).
  *
  *  ANONIMATO (importante):
@@ -127,8 +129,10 @@ function mostrarInstrucciones() {
     '2) Ejecute «① Preparar la hoja» y autorice los permisos.\n' +
     '3) Implementar → Nueva implementación → Aplicación web\n' +
     '   (Ejecutar como: Yo · Acceso: Cualquier persona) → copie la URL.\n' +
-    '4) Pegue esa URL en el archivo app.js de GitHub (paso 3 del LEEME).\n' +
-    '5) Panel de administración: esa URL + ?page=admin\n' +
+    '4) Pegue esa URL en el archivo app.js y en Admin.html de GitHub\n' +
+    '   (o escríbala la primera vez que abra el panel).\n' +
+    '5) Panel de administración: SU-SITIO/Admin.html\n' +
+    '   (copia de Google: esa URL + ?page=admin).\n' +
     '   Clave inicial: ' + CONFIG.CLAVE_INICIAL_ADMIN + ' (cámbiela en Ajustes).\n' +
     '6) En el panel cree las invitaciones y envíelas por correo.\n\n' +
     'Las respuestas anónimas quedan en la pestaña «Respuestas».');
@@ -137,7 +141,7 @@ function mostrarInstrucciones() {
 function leerConfig_() {
   const h = hoja_(H_CFG, ['Clave', 'Valor']);
   const vals = h.getDataRange().getValues();
-  const c = { url_sitio: '', cerrada: '', jefes: '', admin_hash: '' };
+  const c = { url_sitio: '', cerrada: '', jefes: '', admin_hash: '', admin_fallos: '0', admin_bloqueo: '0' };
   for (let i = 1; i < vals.length; i++) {
     const k = String(vals[i][0]);
     const v = comoTexto_(vals[i][1]);
@@ -145,6 +149,8 @@ function leerConfig_() {
     if (k === 'cerrada') c.cerrada = v;
     if (k === 'jefes') c.jefes = v;
     if (k === 'admin_hash') c.admin_hash = v;
+    if (k === 'admin_fallos') c.admin_fallos = v;
+    if (k === 'admin_bloqueo') c.admin_bloqueo = v;
   }
   return c;
 }
@@ -204,6 +210,7 @@ function hashClave_(clave) {
   return d.map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('');
 }
 
+/* Verifica la clave del panel. Tras 5 fallos seguidos bloquea 10 minutos. */
 function conAdmin_(clave, fn) {
   let c = leerConfig_();
   if (!c.admin_hash) {
@@ -211,9 +218,20 @@ function conAdmin_(clave, fn) {
     escribirConfig_('admin_hash', hashClave_(CONFIG.CLAVE_INICIAL_ADMIN));
     c = leerConfig_();
   }
-  if (!c.admin_hash || hashClave_(String(clave)) !== c.admin_hash) {
-    return { ok: false, error: 'Clave incorrecta.' };
+  if (Number(c.admin_bloqueo || 0) > Date.now()) {
+    return { ok: false, error: 'Por seguridad, el panel está bloqueado unos minutos por intentos fallidos. Espere y vuelva a intentarlo.' };
   }
+  if (hashClave_(String(clave)) !== c.admin_hash) {
+    const fallos = Number(c.admin_fallos || 0) + 1;
+    if (fallos >= 5) {
+      escribirConfig_('admin_fallos', '0');
+      escribirConfig_('admin_bloqueo', String(Date.now() + 10 * 60 * 1000));
+      return { ok: false, error: 'Clave incorrecta. Por seguridad, el panel queda bloqueado 10 minutos.' };
+    }
+    escribirConfig_('admin_fallos', String(fallos));
+    return { ok: false, error: 'Clave incorrecta. Intentos restantes: ' + (5 - fallos) + '.' };
+  }
+  if (Number(c.admin_fallos || 0) > 0) escribirConfig_('admin_fallos', '0');
   return fn();
 }
 
@@ -315,7 +333,10 @@ function resumenPorJefe_(respuestas, listaJefes) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.page === 'admin') {
-    return HtmlService.createHtmlFromFile('Admin')
+    /* Copia del panel servida por Google. Conecta sola: recibe su URL. */
+    const t = HtmlService.createTemplateFromFile('Admin');
+    try { t.urlApi = String(ScriptApp.getService().getUrl() || ''); } catch (e2) { t.urlApi = ''; }
+    return t.evaluate()
       .setTitle('Panel de la encuesta · COAC Credimás')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
@@ -332,7 +353,8 @@ function json_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/* POST: acciones de los participantes (guardar / terminar). */
+/* POST: acciones de los participantes (guardar / terminar) y del
+   panel de administración (Admin.html, accion = admin_…). */
 function doPost(e) {
   let d = {};
   try { d = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
@@ -340,8 +362,24 @@ function doPost(e) {
   const accion = String(d.accion || '');
   if (accion === 'guardar') return json_(apiGuardar_(d));
   if (accion === 'terminar') return json_(apiTerminar_(d));
+  if (ACCIONES_ADMIN_[accion]) return json_(ACCIONES_ADMIN_[accion](d));
   return json_({ ok: false, error: 'Acción no reconocida.' });
 }
+
+/* El panel manda {accion:'admin_…', clave, …} por POST. Cada entrada
+   llama a la función correspondiente con sus parámetros. */
+const ACCIONES_ADMIN_ = {
+  'admin_iniciar': function (d) { return adminIniciar(d.clave); },
+  'admin_datos': function (d) { return adminDatos(d.clave); },
+  'admin_crear': function (d) { return adminCrear(d.clave, d.texto); },
+  'admin_enviar': function (d) { return adminEnviar(d.clave, d.correos, d.tipo); },
+  'admin_eliminar': function (d) { return adminEliminar(d.clave, d.correos); },
+  'admin_cerrar': function (d) { return adminCerrar(d.clave, d.cerrada); },
+  'admin_guardar_jefes': function (d) { return adminGuardarJefes(d.clave, d.texto); },
+  'admin_guardar_sitio': function (d) { return adminGuardarSitio(d.clave, d.url); },
+  'admin_cambiar_clave': function (d) { return adminCambiarClave(d.clave, d.nueva); },
+  'admin_exportar': function (d) { return adminExportar(d.clave); }
+};
 
 /* Valida el enlace personal y marca «abierta» en el primer ingreso.
    Devuelve: ok | invalido | completada | cerrada. */

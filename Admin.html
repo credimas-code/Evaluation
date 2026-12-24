@@ -1,6 +1,5 @@
 <!doctype html>
 <html lang="es">
-
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -22,12 +21,13 @@ button.main{background:var(--brand);border-color:var(--brand);color:var(--on);fo
 button.peligro{border-color:#c0392b;color:#c0392b;background:transparent;font-weight:600}
 button.mini-btn{padding:5px 10px;font-size:.85rem}
 button:disabled{opacity:.55;cursor:default}
-textarea,input[type=password],input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea,input[type=password],input[type=text],input[type=url]{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
 .fila{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 label{display:block}
 table{width:100%;border-collapse:collapse}
 td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 .nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+.nav[hidden]{display:none}
 .nav a{text-decoration:none;color:var(--soft);padding:6px 12px;border-radius:8px;font-weight:600;cursor:pointer}
 .nav a.activo{background:var(--brand);color:var(--on)}
 .aviso-ok{background:#e7f5ee;border-left:4px solid var(--brand);border-radius:8px;padding:12px;margin-bottom:14px}
@@ -57,20 +57,26 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}
   <a id="btnActualizar">Actualizar datos</a>
 </div>
 <main>
-  <div id="login" class="card">
+  <div id="config" class="card" hidden>
+    <strong>Paso único · Conectar el panel con su hoja de Google</strong>
+    <p class="mini">Pegue aquí la <b>URL de la aplicación web</b> de Google (la misma que usa la encuesta; termina en <b>/exec</b>). Se guarda en este navegador y no hace falta volver a escribirla.</p>
+    <label>URL de la aplicación web <input type="url" id="urlApiIn" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <div class="fila"><button class="main" id="btnGuardarUrl">Conectar</button></div>
+    <p id="urlMsg" class="mini" role="alert"></p>
+  </div>
+  <div id="login" class="card" hidden>
     <strong>Panel de administración</strong>
     <p class="mini">Escriba la clave del panel para entrar.</p>
     <label>Clave <input type="password" id="clave" autocomplete="current-password"></label>
     <div class="fila"><button class="main" id="btnEntrar">Ingresar</button></div>
     <p id="loginMsg" class="mini" role="alert"></p>
+    <div class="fila" style="margin-top:6px"><button class="mini-btn" id="btnReconfig">Cambiar URL del servidor</button></div>
   </div>
   <div id="cuerpo" hidden>
     <div id="aviso"></div>
     <div class="stats" id="statsTop"></div>
 
     <section id="tab-resumen">
-      <h2>Participación</h2>
-      <div class="stats" id="statsResumen"></div>
       <h2>Promedio por jefe de área</h2>
       <div class="tabla-scroll"><table id="tbJefes"></table></div>
       <p class="mini">Nota sobre 100 = promedio de las respuestas válidas (sin «No sé») × 20. Niveles: Excelente ≥ 90 · Bueno ≥ 75 · Regular ≥ 60 · Deficiente &lt; 60.</p>
@@ -78,7 +84,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}
       <div class="card">
         <label class="mini">Página donde responden los participantes (los enlaces personales y correos apuntan aquí)</label>
         <div class="fila" style="margin-top:4px"><input type="text" id="urlSitio" readonly onclick="this.select()"><button class="mini-btn" id="btnCopiarSitio">Copiar</button></div>
-        <label class="mini" style="margin-top:12px">Este panel de administración</label>
+        <label class="mini" style="margin-top:12px">Copia de seguridad de este panel (servida por Google)</label>
         <div class="fila" style="margin-top:4px"><input type="text" id="urlPanel" readonly onclick="this.select()"><button class="mini-btn" id="btnCopiarUrl">Copiar</button></div>
         <p class="mini">Los enlaces personales de cada persona se generan y copian en la pestaña Invitaciones.</p>
       </div>
@@ -123,6 +129,12 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}
     </section>
 
     <section id="tab-ajustes" hidden>
+      <h2>Conexión con la hoja de Google</h2>
+      <div class="card">
+        <label class="mini">URL del servidor (se guarda en este navegador)</label>
+        <div class="fila" style="margin-top:4px"><input type="text" id="txtUrlCon" readonly onclick="this.select()"><button class="mini-btn" id="btnCambiarUrl">Cambiar</button></div>
+        <p class="mini">Si vuelve a implementar el código de Google y la URL cambia, péguela aquí de nuevo.</p>
+      </div>
       <h2>Página de los participantes</h2>
       <div class="card">
         <label>Dirección donde responden los participantes (los correos y enlaces personales usan esta dirección)</label>
@@ -152,16 +164,50 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}
   </div>
 </main>
 <script>
+/* ── ÚNICO DATO OPCIONAL A CONFIGURAR ───────────────────────────────
+   Si prefiere fijar la URL aquí (y no escribirla en el navegador),
+   péguela entre las comillas. Debe terminar en /exec.               */
+const URL_GOOGLE = "https://script.google.com/macros/s/AKfycbzwL9HRph-JaakQSQ1ILdWy5ucxHmOMLdoFfAA_pr8r2KYxqYjLHR0U06LLBXH7ve70/exec";
+/* Se rellena solo si abre el panel desde Google (SU-URL/exec?page=admin). */
+const URL_AUTO = "<?!= urlApi ?>";
+/* ──────────────────────────────────────────────────────────────────── */
+
+const LS_URL = "cm_url_api";
+/* https://…/exec — se permite http://localhost… solo para pruebas locales. */
+const ES_URL = /^https:\/\/[^\s]+\/exec$|^http:\/\/localhost[^\s]*\/exec$/;
 const $ = id => document.getElementById(id);
-let CLAVE = "Credimas2026*" ;
+let CLAVE = null;
 let D = null;            // últimos datos recibidos del servidor
 let TAB = 'resumen';
 
-/* ── Comunicación con el servidor ── */
-function srv(nombre, ...args) {
-  return new Promise((resolver, rechazar) => {
-    google.script.run.withSuccessHandler(resolver).withFailureHandler(e => rechazar(e))[nombre](...args);
-  });
+/* ── URL del servidor: archivo → Google (si está servido por Google) → navegador ── */
+function urlApi() {
+  let u = String(URL_GOOGLE || "").trim();
+  if (!ES_URL.test(u)) u = String(URL_AUTO || "").trim();
+  if (!ES_URL.test(u)) { try { u = String(localStorage.getItem(LS_URL) || "").trim(); } catch (e) { u = ""; } }
+  return ES_URL.test(u) ? u : "";
+}
+function guardarUrlLocal(u) { try { localStorage.setItem(LS_URL, u); } catch (e) { } }
+function borrarUrlLocal() { try { localStorage.removeItem(LS_URL); } catch (e) { } }
+
+/* ── Comunicación con el servidor (igual que la página de participantes) ── */
+async function srv(accion, extra) {
+  const cuerpo = Object.assign({ accion: accion, clave: CLAVE || "" }, extra || {});
+  let r, j = null;
+  try {
+    r = await fetch(urlApi(), { method: "POST", body: JSON.stringify(cuerpo) });
+  } catch (e) { throw new Error("RED"); }
+  try { j = await r.json(); } catch (e) { throw new Error("RESP_NO_JSON"); }
+  if (j && typeof j.error === "string" && j.error.indexOf("Acción no reconocida") >= 0) throw new Error("VERSION_VIEJA");
+  return j;
+}
+
+function textoError(e) {
+  const m = e && e.message ? e.message : "";
+  if (m === "VERSION_VIEJA") return "El servidor todavía no tiene la parte del panel. Vuelva a pegar el código «Apps-Script-Codigo.gs» en la hoja (Extensiones → Apps Script) y cree una versión nueva: Implementar → Administrar implementaciones → editar (lápiz) → Versión: «Nueva versión» → Implementar. La URL no cambia.";
+  if (m === "RESP_NO_JSON") return "El servidor respondió algo inesperado. Revise la URL guardada (debe ser la de la aplicación web, la que termina en /exec).";
+  if (m === "RED") return "No se pudo conectar con el servidor. Revise su conexión a internet e intente de nuevo. Si la URL del servidor cambió, conéctela de nuevo con el botón de abajo.";
+  return m || "Error inesperado.";
 }
 
 function aviso(ok, texto) {
@@ -184,34 +230,89 @@ function avisoEn(id, ok, texto) {
   caja.append(d);
 }
 
+/* ── Pantallas de entrada ── */
+function mostrarConfig(conMensaje) {
+  $("config").hidden = false;
+  $("login").hidden = true;
+  $("nav").hidden = true;
+  $("cuerpo").hidden = true;
+  if (conMensaje) $("urlMsg").textContent = conMensaje;
+  $("urlApiIn").focus();
+}
+function mostrarLogin(msg) {
+  $("config").hidden = true;
+  $("login").hidden = false;
+  $("nav").hidden = true;
+  $("cuerpo").hidden = true;
+  $("loginMsg").textContent = msg || "";
+  $("clave").focus();
+}
+async function ping(u) {
+  const r = await fetch(u + "?accion=verificar&t=00000000000000000000000000000000");
+  const j = await r.json();
+  return !!(j && j.ok === true);
+}
+async function guardarUrl() {
+  const u = $("urlApiIn").value.trim();
+  if (!ES_URL.test(u)) {
+    $("urlMsg").textContent = "La URL debe empezar por https:// y terminar en /exec. Copie la URL completa de Implementar → Administrar implementaciones.";
+    return;
+  }
+  $("btnGuardarUrl").disabled = true;
+  $("urlMsg").textContent = "Probando la conexión…";
+  try {
+    const okp = await ping(u);
+    if (!okp) {
+      $("urlMsg").textContent = "La URL abre, pero no responde como aplicación web. Copie la URL completa que termina en /exec.";
+      $("btnGuardarUrl").disabled = false;
+      return;
+    }
+  } catch (e) {
+    $("urlMsg").textContent = "No se pudo conectar con esa URL. Verifique que esté completa y vuelva a probar.";
+    $("btnGuardarUrl").disabled = false;
+    return;
+  }
+  guardarUrlLocal(u);
+  $("btnGuardarUrl").disabled = false;
+  $("urlMsg").textContent = "";
+  mostrarLogin();
+}
+$("btnGuardarUrl").onclick = guardarUrl;
+$("urlApiIn").addEventListener("keydown", e => { if (e.key === "Enter") guardarUrl(); });
+$("btnReconfig").onclick = () => { borrarUrlLocal(); $("urlApiIn").value = ""; mostrarConfig(); };
+$("btnCambiarUrl").onclick = () => { borrarUrlLocal(); $("urlApiIn").value = urlApi() || ""; mostrarConfig(); };
+
 /* ── Inicio de sesión ── */
 $("btnEntrar").onclick = entrar;
 $("clave").addEventListener("keydown", e => { if (e.key === "Enter") entrar(); });
-function entrar() {
+async function entrar() {
   const clave = $("clave").value;
+  if (!clave) { $("loginMsg").textContent = "Escriba la clave del panel."; return; }
   $("btnEntrar").disabled = true;
   $("loginMsg").textContent = "Verificando…";
-  srv("adminIniciar", clave).then(j => {
+  try {
+    const j = await srv("admin_iniciar", { clave: clave });
     $("btnEntrar").disabled = false;
     if (!j || !j.ok) { $("loginMsg").textContent = (j && j.error) || "No se pudo ingresar."; return; }
     CLAVE = clave;
     D = j;
+    $("loginMsg").textContent = "";
     $("login").hidden = true;
+    $("config").hidden = true;
     $("nav").hidden = false;
     $("cuerpo").hidden = false;
     renderTodo();
-  }).catch(() => {
+  } catch (e) {
     $("btnEntrar").disabled = false;
-    $("loginMsg").textContent = "Error de conexión. Intente de nuevo.";
-  });
+    $("loginMsg").textContent = textoError(e);
+  }
 }
 
-function recargar() {
-  return srv("adminDatos", CLAVE).then(j => {
-    if (!j || !j.ok) { aviso(false, (j && j.error) || "Sesión inválida."); salir(); return; }
-    D = j;
-    renderTodo();
-  }).catch(() => aviso(false, "Error de conexión al actualizar los datos."));
+async function recargar() {
+  const j = await srv("admin_datos");
+  if (!j || !j.ok) { aviso(false, (j && j.error) || "Sesión inválida."); salir(); throw new Error("sesion"); }
+  D = j;
+  renderTodo();
 }
 
 /* ── Pestañas ── */
@@ -224,7 +325,12 @@ document.querySelectorAll("#nav a[data-tab]").forEach(a => {
 });
 
 /* ── Utilidades visuales ── */
-$("btnActualizar").onclick = () => { $("btnActualizar").textContent = "Actualizando…"; recargar().then(() => { $("btnActualizar").textContent = "Actualizar datos"; aviso(true, "Datos actualizados."); }).catch(() => { $("btnActualizar").textContent = "Actualizar datos"; }); };
+$("btnActualizar").onclick = async () => {
+  $("btnActualizar").textContent = "Actualizando…";
+  try { await recargar(); aviso(true, "Datos actualizados."); }
+  catch (e) { if (e && e.message !== "sesion") aviso(false, textoError(e)); }
+  $("btnActualizar").textContent = "Actualizar datos";
+};
 function chip(estado) {
   const s = document.createElement("span");
   s.className = "chip " + estado;
@@ -237,9 +343,8 @@ function celda(contenido) {
   return td;
 }
 function copiar(texto) {
-  const listo = () => {};
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(texto).then(listo).catch(() => copiar2(texto));
+    navigator.clipboard.writeText(texto).catch(() => copiar2(texto));
     return;
   }
   copiar2(texto);
@@ -380,11 +485,12 @@ function correosSeleccionados() {
 
 $("btnCrear").onclick = () => crear(false);
 $("btnCrearEnviar").onclick = () => crear(true);
-function crear(yEnviar) {
+async function crear(yEnviar) {
   const texto = $("nuevosCorreos").value;
   if (!texto.trim()) { avisoEn("avisoCrear", false, "Escriba al menos un correo."); return; }
   $("btnCrear").disabled = true; $("btnCrearEnviar").disabled = true;
-  srv("adminCrear", CLAVE, texto).then(j => {
+  try {
+    const j = await srv("admin_crear", { texto: texto });
     $("btnCrear").disabled = false; $("btnCrearEnviar").disabled = false;
     if (!j || !j.ok) { avisoEn("avisoCrear", false, (j && j.error) || "No se pudo crear."); return; }
     let msg = `Se crearon ${j.creadas} enlace(s) nuevo(s)`;
@@ -394,29 +500,32 @@ function crear(yEnviar) {
     if (j.invalidas.length) msg += ` Correos no válidos: ${j.invalidas.join(", ")}.`;
     $("nuevosCorreos").value = "";
     if (yEnviar && j.correos.length > 0) {
-      return srv("adminEnviar", CLAVE, j.correos, "invitacion").then(r => {
-        mostrarEnvio("avisoCrear", r, msg);
-        recargar();
-      });
+      const r = await srv("admin_enviar", { correos: j.correos, tipo: "invitacion" });
+      mostrarEnvio("avisoCrear", r, msg);
+      await recargar();
+      return;
     }
     avisoEn("avisoCrear", true, msg);
-    recargar();
-  }).catch(() => {
+    await recargar();
+  } catch (e) {
     $("btnCrear").disabled = false; $("btnCrearEnviar").disabled = false;
-    avisoEn("avisoCrear", false, "Error de conexión. Intente de nuevo.");
-  });
+    avisoEn("avisoCrear", false, textoError(e));
+  }
 }
 
 $("btnInv").onclick = () => enviarSel("invitacion");
 $("btnRec").onclick = () => enviarSel("recordatorio");
-function enviarSel(tipo) {
+async function enviarSel(tipo) {
   const correos = correosSeleccionados();
   if (!correos.length) { aviso(false, "Seleccione primero al menos una invitación."); return; }
   aviso(true, `Enviando ${correos.length} correo(s)… no cierre esta página.`);
-  srv("adminEnviar", CLAVE, correos, tipo).then(r => {
+  try {
+    const r = await srv("admin_enviar", { correos: correos, tipo: tipo });
     mostrarEnvio("aviso", r, "");
-    recargar();
-  }).catch(() => aviso(false, "Error de conexión durante el envío."));
+    await recargar();
+  } catch (e) {
+    aviso(false, textoError(e));
+  }
 }
 
 function mostrarEnvio(idZona, r, msgPrevio) {
@@ -438,11 +547,12 @@ $("btnEliminar").onclick = function () {
   const btn = this;
   const correos = correosSeleccionados();
   if (!correos.length) { aviso(false, "Seleccione primero al menos una invitación."); return; }
-  confirmarEnDosPasos(btn, "¿Seguro? Esto borra los enlaces seleccionados. Pulse otra vez", () => {
-    srv("adminEliminar", CLAVE, correos).then(j => {
-      if (j && j.ok) { aviso(true, `Se eliminaron ${j.eliminadas} invitación(es). Las respuestas anónimas ya guardadas no se tocan.`); recargar(); }
+  confirmarEnDosPasos(btn, "¿Seguro? Esto borra los enlaces seleccionados. Pulse otra vez", async () => {
+    try {
+      const j = await srv("admin_eliminar", { correos: correos });
+      if (j && j.ok) { aviso(true, `Se eliminaron ${j.eliminadas} invitación(es). Las respuestas anónimas ya guardadas no se tocan.`); await recargar(); }
       else aviso(false, (j && j.error) || "No se pudo eliminar.");
-    }).catch(() => aviso(false, "Error de conexión."));
+    } catch (e) { aviso(false, textoError(e)); }
   });
 };
 
@@ -490,9 +600,10 @@ function celda2Sug(texto) {
   return td;
 }
 
-$("btnCsv").onclick = () => {
+$("btnCsv").onclick = async () => {
   $("avisoCsv").textContent = "Preparando el archivo…";
-  srv("adminExportar", CLAVE).then(j => {
+  try {
+    const j = await srv("admin_exportar");
     if (!j || !j.ok) { $("avisoCsv").textContent = (j && j.error) || "No se pudo generar el CSV."; return; }
     const blob = new Blob([j.csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
@@ -502,7 +613,9 @@ $("btnCsv").onclick = () => {
     a.click();
     document.body.removeChild(a);
     $("avisoCsv").textContent = "Archivo descargado: abra Excel y revise que los acentos se vean bien.";
-  }).catch(() => { $("avisoCsv").textContent = "Error de conexión al generar el CSV."; });
+  } catch (e) {
+    $("avisoCsv").textContent = textoError(e);
+  }
 };
 
 /* Descarga alternativa del CSV por URL. */
@@ -517,32 +630,37 @@ function renderAjustes() {
   $("chkCerrada").checked = !!D.cerrada;
   $("txtJefes").value = D.jefes.join("\n");
   $("txtSitio").value = D.urlBase || "";
+  $("txtUrlCon").value = urlApi();
 }
-$("btnEstado").onclick = () => {
-  srv("adminCerrar", CLAVE, $("chkCerrada").checked).then(j => {
-    if (j && j.ok) { aviso(true, "Estado guardado."); recargar(); }
+$("btnEstado").onclick = async () => {
+  try {
+    const j = await srv("admin_cerrar", { cerrada: $("chkCerrada").checked });
+    if (j && j.ok) { aviso(true, "Estado guardado."); await recargar(); }
     else aviso(false, (j && j.error) || "No se pudo guardar el estado.");
-  }).catch(() => aviso(false, "Error de conexión."));
+  } catch (e) { aviso(false, textoError(e)); }
 };
-$("btnJefes").onclick = () => {
-  srv("adminGuardarJefes", CLAVE, $("txtJefes").value).then(j => {
-    if (j && j.ok) { aviso(true, "Lista de jefes actualizada."); recargar(); }
+$("btnJefes").onclick = async () => {
+  try {
+    const j = await srv("admin_guardar_jefes", { texto: $("txtJefes").value });
+    if (j && j.ok) { aviso(true, "Lista de jefes actualizada."); await recargar(); }
     else aviso(false, (j && j.error) || "No se pudo guardar la lista.");
-  }).catch(() => aviso(false, "Error de conexión."));
+  } catch (e) { aviso(false, textoError(e)); }
 };
-$("btnSitio").onclick = () => {
-  srv("adminGuardarSitio", CLAVE, $("txtSitio").value).then(j => {
-    if (j && j.ok) { aviso(true, "Dirección guardada. Los correos y enlaces personales apuntarán ahí."); recargar(); }
+$("btnSitio").onclick = async () => {
+  try {
+    const j = await srv("admin_guardar_sitio", { url: $("txtSitio").value });
+    if (j && j.ok) { aviso(true, "Dirección guardada. Los correos y enlaces personales apuntarán ahí."); await recargar(); }
     else aviso(false, (j && j.error) || "No se pudo guardar la dirección.");
-  }).catch(() => aviso(false, "Error de conexión."));
+  } catch (e) { aviso(false, textoError(e)); }
 };
-$("btnClave").onclick = () => {
+$("btnClave").onclick = async () => {
   const a = $("nuevaClave").value, b = $("nuevaClave2").value;
   if (a !== b) { aviso(false, "Las dos claves nuevas no coinciden."); return; }
-  srv("adminCambiarClave", CLAVE, a).then(j => {
+  try {
+    const j = await srv("admin_cambiar_clave", { nueva: a });
     if (j && j.ok) { aviso(true, "Clave cambiada. Use la nueva clave en el próximo ingreso."); $("nuevaClave").value = ""; $("nuevaClave2").value = ""; CLAVE = a; }
     else aviso(false, (j && j.error) || "No se pudo cambiar la clave.");
-  }).catch(() => aviso(false, "Error de conexión."));
+  } catch (e) { aviso(false, textoError(e)); }
 };
 function salir() {
   CLAVE = null;
@@ -555,6 +673,15 @@ function salir() {
 $("btnSalir").onclick = salir;
 $("btnCopiarUrl").onclick = () => copiar($("urlPanel").value);
 $("btnCopiarSitio").onclick = () => copiar($("urlSitio").value);
+
+/* ── Arranque ── */
+(function () {
+  if (urlApi()) { mostrarLogin(); }
+  else {
+    mostrarConfig();
+    $("urlMsg").textContent = "";
+  }
+})();
 </script>
 </body>
 </html>
