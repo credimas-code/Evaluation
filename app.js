@@ -71,17 +71,8 @@ async function arranque() {
 
 function inicio(msg) {
   const hechos = new Set(leerLS("cm_hechos_" + TOKEN, []));
-  pintar(
-    el("div", { className: "card" },
-      el("strong", { textContent: "Esta evaluación es confidencial (no anónima)." }),
-      el("p", { textContent: "Es solicitada por el Consejo de Administración. Queda registrada con su correo y fecha para control interno. Está prohibido divulgar o comentar sus calificaciones. Califique a cada jefe de área con total objetividad y veracidad, según el trato que usted ha recibido." })
-    ),
-    msg ? el("div", { className: "card mejora", textContent: msg }) : "",
-    el("h2", { textContent: `Elija a quién calificar (${hechos.size} de ${JEFES.length} listos)` }),
-    ...JEFES.map(j => el("button", { className: "jefe", disabled: hechos.has(j), onclick: () => encuesta(j) }, el("span", { textContent: j }), el("span", { textContent: hechos.has(j) ? "✓ Calificado" : "Calificar" }))),
-    el("div", { className: "fila" },
-      el("button", { className: "main", textContent: "Terminé mis evaluaciones", onclick: () => terminar(hechos, () => inicio()) }))
-  );
+  pintar(el("div", { className: "card" }, el("strong", { textContent: "Esta evaluación es completamente anónima." }),
+    el("p", { textContent: "Es solicitada por el Consejo de Administración. No se pide su nombre. Está prohibido divulgar o comentar sus calificaciones. Califique a cada jefe de área con total objetividad y veracidad, según el trato que usted ha recibido." })),
 }
 
 async function terminar(hechos, alVolver) {
