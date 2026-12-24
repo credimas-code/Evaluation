@@ -55,12 +55,16 @@ gratis en **GitHub** y la base de datos es **su hoja de cálculo de Google**
 Recargue su hoja: arriba aparece el menú **«Encuesta Credimás»**.
 
 1. **② Poner URL de la página**: pegue `https://SU-USUARIO.github.io/encuesta-credimas/`
-2. **③ Crear invitaciones**: pegue los correos de los participantes →
-   la hoja genera un enlace personal para cada uno.
-3. **④ Enviar invitaciones**: su Gmail envía los correos (100/día,
+2. Cree las invitaciones de cualquiera de estas dos maneras:
+   - Escriba los correos directamente en la pestaña **«Invitaciones»**
+     (columna Correo): el token se genera solo al escribirlos.
+   - O use **③ Crear invitaciones** pegando la lista de correos de una vez.
+   - Si algún correo quedó escrito sin token, use
+     **④ Completar tokens faltantes**.
+3. **⑤ Enviar invitaciones**: su Gmail envía los correos (100/día,
    suficiente para menos de 50 personas).
-4. **⑦ Resumen de avance**: cuántos completaron y promedios por jefe.
-5. **⑥ Abrir / Cerrar la encuesta**: cuando termine el período.
+4. **⑧ Resumen de avance**: cuántos completaron y promedios por jefe.
+5. **⑦ Abrir / Cerrar la encuesta**: cuando termine el período.
 
 ## Anonimato (cómo se garantiza)
 

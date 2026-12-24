@@ -35,11 +35,13 @@ const CONFIG = {
   // Lista de jefes de área a calificar. Después puede cambiarla desde
   // el menú «Encuesta Credimás» en la hoja, sin tocar este código.
   JEFES_INICIALES: [
-    'Jefe de TI',
-    'Jefe de Negocios',
-    'Jefe de Operaciones',
-    'Jefe de Cobranzas',
-    'Jefe de Talento Humano'
+    'Ruth Snchez',
+    'Alexandra Barrionuevo',
+    'Marina Abril',
+    'Whitman Diaz',
+    'Andrea Moreta',
+    'Daniel Barrera',
+    'Mauricio Arias'
   ],
   ASUNTO_INVITACION: 'Evaluación de atención de los jefes de área',
   ASUNTO_RECORDATORIO: 'Recordatorio: evaluación de jefes de área'
@@ -111,10 +113,11 @@ function onOpen() {
     .addItem('① Preparar la hoja', 'configurar')
     .addItem('② Poner URL de la página (GitHub)', 'definirUrlSitio')
     .addItem('③ Crear invitaciones (pegar correos)', 'crearInvitaciones')
-    .addItem('④ Enviar invitaciones', 'enviarInvitaciones')
-    .addItem('⑤ Recordatorio a pendientes', 'enviarRecordatorio')
-    .addItem('⑥ Abrir / Cerrar la encuesta', 'alternarCerrada')
-    .addItem('⑦ Resumen de avance', 'mostrarResumen')
+    .addItem('④ Completar tokens faltantes', 'completarTokens')
+    .addItem('⑤ Enviar invitaciones', 'enviarInvitaciones')
+    .addItem('⑥ Recordatorio a pendientes', 'enviarRecordatorio')
+    .addItem('⑦ Abrir / Cerrar la encuesta', 'alternarCerrada')
+    .addItem('⑧ Resumen de avance', 'mostrarResumen')
     .addSeparator()
     .addItem('Instrucciones', 'mostrarInstrucciones')
     .addToUi();
@@ -130,7 +133,9 @@ function mostrarInstrucciones() {
     '4) Pegue esa URL en el archivo app.js de GitHub (paso 3 del LEEME).\n' +
     '5) Publique su página en GitHub y pegue aquí su dirección con\n' +
     '   «② Poner URL de la página».\n' +
-    '6) «③ Crear invitaciones» y «④ Enviar invitaciones».\n\n' +
+    '6) Cree las invitaciones: escriba los correos en la pestaña\n' +
+    '   «Invitaciones» (el token sale solo) o use «③ Crear\n' +
+    '   invitaciones». Luego «⑤ Enviar invitaciones».\n\n' +
     'Las respuestas anónimas quedan en la pestaña «Respuestas».');
 }
 
@@ -384,22 +389,78 @@ function crearInvitaciones() {
     const partes = String(r.getText() || '').split(/[\s,;]+/)
       .map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
     const invalidas = [], duplicadas = [];
+    let creadas = 0, completadas = 0;
     const existentes = {};
-    leerInvitaciones_().forEach(function (x) { existentes[x.correo] = true; });
-    const nuevas = [];
+    leerInvitaciones_().forEach(function (x) { existentes[x.correo] = x; });
+    const h = hoja_(H_INV, COLS_INV);
     partes.forEach(function (c) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c)) { invalidas.push(c); return }
-      if (existentes[c]) { duplicadas.push(c); return }
-      existentes[c] = true;
-      nuevas.push(c);
+      const ex = existentes[c];
+      if (ex) {
+        if (ex.token) { duplicadas.push(c); return }
+        /* El correo estaba escrito a mano y le falta el token: completarlo. */
+        h.getRange(ex.fila, 2).setValue(nuevoToken_());
+        h.getRange(ex.fila, 3).setValue('pendiente');
+        existentes[c] = { correo: c, token: 'nuevo', fila: ex.fila };
+        completadas++;
+        return;
+      }
+      existentes[c] = { correo: c, token: 'nuevo' };
+      h.appendRow([c, nuevoToken_(), 'pendiente', '', '', '']);
+      creadas++;
     });
-    const h = hoja_(H_INV, COLS_INV);
-    nuevas.forEach(function (c) { h.appendRow([c, nuevoToken_(), 'pendiente', '', '', '']); });
-    return { creadas: nuevas.length, invalidas: invalidas, duplicadas: duplicadas };
+    return { creadas: creadas, completadas: completadas, invalidas: invalidas, duplicadas: duplicadas };
   });
-  ui.alert('Invitaciones creadas: ' + res.creadas +
-    (res.duplicadas.length ? '\nYa existían: ' + res.duplicadas.join(', ') : '') +
+  ui.alert('Nuevas invitaciones: ' + res.creadas +
+    (res.completadas ? '\nCorreos ya escritos que recibieron su token: ' + res.completadas : '') +
+    (res.duplicadas.length ? '\nYa tenían token: ' + res.duplicadas.join(', ') : '') +
     (res.invalidas.length ? '\nCorreos no válidos: ' + res.invalidas.join(', ') : ''));
+}
+
+/* Genera el token a los correos que se escribieron a mano en la pestaña
+   «Invitaciones» y aún no lo tienen. Útil si usted pega correos directo
+   en la hoja. */
+function completarTokens() {
+  const ui = SpreadsheetApp.getUi();
+  const res = conLock_(function () {
+    const h = hoja_(H_INV, COLS_INV);
+    let hechos = 0;
+    const invalidos = [];
+    leerInvitaciones_().forEach(function (x) {
+      if (x.token) return;
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.correo)) {
+        h.getRange(x.fila, 2).setValue(nuevoToken_());
+        h.getRange(x.fila, 3).setValue('pendiente');
+        hechos++;
+      } else {
+        invalidos.push(x.correo || '(vacío)');
+      }
+    });
+    return { hechos: hechos, invalidos: invalidos };
+  });
+  ui.alert(res.hechos
+    ? 'Tokens generados: ' + res.hechos +
+      (res.invalidos.length ? '\nCon formato no válido (sin token): ' + res.invalidos.join(', ') : '')
+    : 'Ningún correo estaba pendiente de token.' +
+      (res.invalidos.length ? '\nCon formato no válido: ' + res.invalidos.join(', ') : ''));
+}
+
+/* Al escribir o pegar correos directamente en la columna «Correo» de la
+   pestaña «Invitaciones», el token y el estado se generan solos. */
+function onEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    const h = e.range.getSheet();
+    if (h.getName() !== H_INV) return;
+    if (e.range.getColumn() > 2) return;
+    const filaFin = e.range.getRow() + e.range.getNumRows() - 1;
+    for (let f = Math.max(2, e.range.getRow()); f <= filaFin; f++) {
+      const correo = String(h.getRange(f, 1).getValue()).trim().toLowerCase();
+      if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) continue;
+      if (!String(h.getRange(f, 2).getValue()).trim()) h.getRange(f, 2).setValue(nuevoToken_());
+      if (!String(h.getRange(f, 3).getValue()).trim()) h.getRange(f, 3).setValue('pendiente');
+    }
+  } catch (err) { /* nunca interrumpe la edición */ }
 }
 
 function enviarInvitaciones() { enviarCorreos_(false); }
