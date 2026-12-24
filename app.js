@@ -71,7 +71,7 @@ async function arranque() {
 
 function inicio(msg) {
   const hechos = new Set(leerLS("cm_hechos_" + TOKEN, []));
-  pintar(el("div", { className: "card" }, el("strong", { textContent: "Esta evaluación es confidencial, y anonima" }),
+  pintar(el("div", { className: "card" }, el("strong", { textContent: "Esta evaluación es confidencial, y anonima, No se solicita nombres ni correos" }),
     el("p", { textContent: "Es solicitada por el Consejo de Administración. Está prohibido divulgar o comentar sus calificaciones. Califique a cada persona con total objetividad y veracidad, según el trato que usted ha recibido." })),
     msg ? el("div", { className: "card mejora", textContent: msg }) : "",
     el("h2", { textContent: `Elija a quién calificar (${hechos.size} de ${JEFES.length} listos)` }),
