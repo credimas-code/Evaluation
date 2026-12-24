@@ -9,7 +9,7 @@
 /* ── ÚNICO DATO A CONFIGURAR ─────────────────────────────────────────
    Pegue aquí, entre las comillas, la URL que Google le da al publicar
    la aplicación web (termina en /exec). Ver paso 3 del LEEME.md.      */
-const URL_GOOGLE = "https://script.google.com/macros/library/d/1LQ_9bl_yUYqmMpzPmAmkzMn2szxFsmgifTRSJmfsc8LPcZ_Sl3sC7rqO/3";
+const URL_GOOGLE = "https://script.google.com/macros/s/AKfycbwuSBQLyRv4qBPBHk0bJHr0hUertQWv8KL8VJDqBwHGwyPCAt5hPaMEWuvELrVU2wzt/exec";
 /* ──────────────────────────────────────────────────────────────────── */
 
 const F = [["Nunca", 1], ["Casi nunca", 2], ["A veces", 3], ["Casi siempre", 4], ["Siempre", 5]];
