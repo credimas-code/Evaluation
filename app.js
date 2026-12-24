@@ -2,9 +2,8 @@
    Evaluación de jefes de área · COAC Credimás
    Página para GitHub Pages · la base de datos es su hoja de Google.
 
-   ANONIMATO: el token del enlace solo comprueba que usted fue invitado
-   y que ya participó; las respuestas se guardan por separado, sin
-   correo ni token. Nadie puede unir una respuesta con una persona.
+   CONFIDENCIALIDAD: la evaluación NO es anónima. Cada respuesta se
+   guarda con el correo de la persona invitada y la fecha.
    ═══════════════════════════════════════════════════════════════════ */
 
 /* ── ÚNICO DATO A CONFIGURAR ─────────────────────────────────────────
