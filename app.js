@@ -27,7 +27,7 @@ const Q = [
 const PARTES = { 0: "Parte A: frecuencia", 7: "Parte B: calificación del trato", 14: "Parte C: situaciones" };
 
 const app = document.getElementById("app");
-const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const TOKEN = (new URLSearchParams(location.search).get("t") || "").trim().toLowerCase();
 let JEFES = [];
 
 function leerLS(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch (e) { return d } }
@@ -37,7 +37,12 @@ function pintar(...n) { app.replaceChildren(...n); scrollTo(0, 0) }
 
 /* POST sin cabeceras personalizadas: evita el bloqueo entre dominios. */
 async function api(cuerpo) {
-  const r = await fetch(URL_GOOGLE, { method: "POST", body: JSON.stringify(cuerpo) });
+  const r = await fetch(URL_GOOGLE, {
+    method: "POST",
+    redirect: "follow",
+    body: JSON.stringify(cuerpo)
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
   return await r.json();
 }
 
@@ -50,7 +55,7 @@ async function arranque() {
   if (!TOKEN) { pantalla("Enlace no válido.", "Abra el enlace completo, tal como llegó a su correo, o comuníquese con el responsable de la encuesta."); return }
   pantalla("Verificando su enlace…");
   try {
-    const r = await fetch(URL_GOOGLE + "?accion=verificar&t=" + encodeURIComponent(TOKEN));
+    const r = await fetch(URL_GOOGLE + "?accion=verificar&t=" + encodeURIComponent(TOKEN), { redirect: "follow" });
     const j = await r.json();
     if (!j.ok) throw new Error();
     if (j.estado === "completada") { pantalla("Esta encuesta ya fue completada.", "Agradecemos su participación. Si cree que esto es un error, comuníquese con el responsable de la encuesta."); return }
@@ -66,13 +71,17 @@ async function arranque() {
 
 function inicio(msg) {
   const hechos = new Set(leerLS("cm_hechos_" + TOKEN, []));
-  pintar(el("div", { className: "card" }, el("strong", { textContent: "Esta evaluación es completamente anónima." }),
-    el("p", { textContent: "Es solicitada por el Consejo de Administración. No se pide su nombre. Está prohibido divulgar o comentar sus calificaciones. Califique a cada jefe de área con total objetividad y veracidad, según el trato que usted ha recibido." })),
+  pintar(
+    el("div", { className: "card" },
+      el("strong", { textContent: "Esta evaluación es confidencial (no anónima)." }),
+      el("p", { textContent: "Es solicitada por el Consejo de Administración. Queda registrada con su correo y fecha para control interno. Está prohibido divulgar o comentar sus calificaciones. Califique a cada jefe de área con total objetividad y veracidad, según el trato que usted ha recibido." })
+    ),
     msg ? el("div", { className: "card mejora", textContent: msg }) : "",
     el("h2", { textContent: `Elija a quién calificar (${hechos.size} de ${JEFES.length} listos)` }),
     ...JEFES.map(j => el("button", { className: "jefe", disabled: hechos.has(j), onclick: () => encuesta(j) }, el("span", { textContent: j }), el("span", { textContent: hechos.has(j) ? "✓ Calificado" : "Calificar" }))),
     el("div", { className: "fila" },
-      el("button", { className: "main", textContent: "Terminé mis evaluaciones", onclick: () => terminar(hechos, () => inicio()) })));
+      el("button", { className: "main", textContent: "Terminé mis evaluaciones", onclick: () => terminar(hechos, () => inicio()) }))
+  );
 }
 
 async function terminar(hechos, alVolver) {
@@ -121,11 +130,11 @@ function encuesta(jefe) {
     btnGuardar.disabled = true; btnGuardar.textContent = "Guardando…";
     try {
       const j = await api({ accion: "guardar", token: TOKEN, jefe, puntos: [...resp], notas: notas.map(f => f()), general: general.value.trim() });
-      if (j.ok) {
+      if (j.ok || /ya calificó/i.test(String(j.error || ""))) {
         const hechos = new Set(leerLS("cm_hechos_" + TOKEN, []));
         hechos.add(jefe); guardarLS("cm_hechos_" + TOKEN, [...hechos]);
         if (hechos.size >= JEFES.length) { await terminar(hechos, () => inicio()) }
-        else { inicio(`Calificación de ${jefe} guardada.`) }
+        else { inicio(j.ok ? `Calificación de ${jefe} guardada.` : `${jefe} ya figuraba como calificado.`) }
         return;
       }
       aviso.textContent = j.error || "No se pudo guardar. Intente de nuevo.";
